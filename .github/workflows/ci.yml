@@ -24,6 +24,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: "Run tests"
         run: cargo insta test --all --all-features --unreferenced reject
+      - name: "Run tokio example"
+        run: cargo run -p math-core --example tokio
 
   no_std:
     runs-on: ubuntu-latest
