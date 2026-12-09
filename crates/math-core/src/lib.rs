@@ -20,6 +20,9 @@
 //! let result = converter.convert_with_local_state(latex, MathDisplay::Block).unwrap();
 //! println!("{}", result.mathml);
 //! ```
+//! See also the [`DocumentConverter`] struct (created by [`LatexToMathML::document_converter`]),
+//! which converts all equations in a document, such that equation numbers, labels and global
+//! definitions are carried over from one equation to the next.
 //!
 //! # Features
 //!
@@ -352,12 +355,19 @@ impl LatexToMathML {
 
     /// Convert LaTeX to MathML with a global equation counter.
     ///
+    /// Prefer to use a [`DocumentConverter`] instead, which [`Self::document_converter`]
+    /// creates; see below for why.
+    ///
     /// For basic usage, see the documentation of [`Self::convert_with_local_state`].
     ///
     /// This conversion function maintains state, in order to count equations correctly across
     /// different calls to this function.
     ///
     /// The counter can be reset with [`Self::reset_global_state`].
+    ///
+    /// As this method needs `&mut self`, one converter can only work on one document at a
+    /// time. To convert several documents with the same converter settings, possibly in parallel,
+    /// use [`Self::document_converter`] instead, which only needs `&self`.
     pub fn convert_with_global_state(
         &mut self,
         latex: &str,
@@ -408,10 +418,26 @@ impl LatexToMathML {
     /// Reset the equation counter, the label map and the commands defined with `\newcommand`.
     ///
     /// This should normally be done at the beginning of a new document or section.
+    ///
+    /// This only affects [`Self::convert_with_global_state`]; a [`DocumentConverter`] has its
+    /// own state.
     pub fn reset_global_state(&mut self) {
         self.state.equation_count = 0;
         self.state.label_map.clear();
         self.state.custom_cmds.clear();
+    }
+
+    /// Create a [`DocumentConverter`], which converts the equations of one document with this
+    /// converter.
+    ///
+    /// The `DocumentConverter` starts with a fresh state (no equations numbered yet, no labels
+    /// and no definitions from the document). It neither uses nor modifies the state of
+    /// [`Self::convert_with_global_state`].
+    pub fn document_converter(&self) -> DocumentConverter<'_> {
+        DocumentConverter {
+            global_state: GlobalState::default(),
+            converter: self,
+        }
     }
 
     /// Convert a collection of LaTeX snippets to MathML.
@@ -451,6 +477,66 @@ impl LatexToMathML {
                 })
             })
             .collect()
+    }
+}
+
+/// A converter for the equations of one document.
+///
+/// In a document, the equations can depend on each other: equations are numbered in order, a
+/// `\label` defined in one equation can be referred to in later ones, and a command defined
+/// with `\gdef` (or with `\newcommand`, when [`global_group`](MathCoreConfig::global_group) is
+/// set) stays defined for the equations after its definition. `DocumentConverter` keeps track
+/// of all of this state across the calls to [`convert`](Self::convert). The equations of a
+/// document are passed to it in the order in which they appear in the document.
+///
+/// A `DocumentConverter` is created with [`LatexToMathML::document_converter`] and borrows the
+/// [`LatexToMathML`] it was created from. Multiple `DocumentConverter`s can be created at the same
+/// time.
+///
+/// A reference to an equation which comes *later* in the document can't be resolved this way;
+/// for that, see [`LatexToMathML::convert_all`].
+///
+/// # Example
+///
+/// ```rust
+/// use math_core::{LatexToMathML, MathCoreConfig, MathDisplay};
+///
+/// let converter = LatexToMathML::new(MathCoreConfig::default(), vec![]).unwrap();
+/// let equation = |body: &str| format!(r"\begin{{equation}}{body}\end{{equation}}");
+///
+/// let mut doc = converter.document_converter();
+/// let eq1 = doc.convert(&equation("a = 1"), MathDisplay::Block).unwrap();
+/// let eq2 = doc.convert(&equation("b = 2"), MathDisplay::Block).unwrap();
+/// assert!(eq1.mathml.contains("(1)"));
+/// assert!(eq2.mathml.contains("(2)"));
+///
+/// // Another document, converted with the same converter, starts counting from the beginning.
+/// let mut other_doc = converter.document_converter();
+/// let eq1 = other_doc.convert(&equation("c = 3"), MathDisplay::Block).unwrap();
+/// assert!(eq1.mathml.contains("(1)"));
+/// ```
+#[derive(Debug)]
+pub struct DocumentConverter<'a> {
+    global_state: GlobalState,
+    converter: &'a LatexToMathML,
+}
+
+impl DocumentConverter<'_> {
+    /// Convert the next equation of the document from LaTeX to MathML.
+    ///
+    /// The second argument specifies whether it is an inline equation or a block equation.
+    pub fn convert(
+        &mut self,
+        latex: &str,
+        display: MathDisplay,
+    ) -> Result<ConvertResult, Box<LatexError>> {
+        convert(
+            latex,
+            display,
+            &self.converter.parser_cfg,
+            &mut self.global_state,
+            &self.converter.emitter_cfg,
+        )
     }
 }
 
