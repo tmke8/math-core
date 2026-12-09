@@ -37,6 +37,7 @@ mathml-renderer = { path = "../mathml-renderer", package = "math-core-renderer-i
 insta = { version = "1.47.2", features = ["default", "ron"] }
 similar = "3.2.0"
 minijinja = { version = "3.0.0", features = ["serde"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }
 
 [features]
 default = ["std"]
