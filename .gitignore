@@ -75,6 +75,7 @@ docs/_build/
 
 node_modules/
 /nodejs/dist/
+/web/dist/
 
 *.otf
 !/playground/fonts/NewCMMath-Book-prime-roundhand-vec.otf

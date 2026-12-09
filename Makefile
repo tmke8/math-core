@@ -18,17 +18,14 @@ playground: wasm bindgen optimize playground/mathmlfixes.css $(SUBSET_WOFF2)
 playground/mathmlfixes.css: css/mathmlfixes.css
 	cp $< $@
 
-# The playground for interactive documents, in `playground/interactive`, has its own WASM
-# binary, which includes the `InteractiveDocument` class; the binary for `playground` is built
-# without it, to keep it small. The page shares the fonts and the CSS of the playground.
+# The playground for interactive documents, in `playground/interactive`, uses the npm package
+# `math-core-web` from `web/`, which includes the `InteractiveDocument` class; the binary for
+# `playground` is built without it, to keep it small. The page shares the fonts and the CSS of
+# the playground.
 interactive: playground/mathmlfixes.css $(SUBSET_WOFF2)
-	cargo build --release --no-default-features --features interactive --target wasm32-unknown-unknown --package $(PACKAGE)
-	wasm-bindgen target/wasm32-unknown-unknown/release/$(WASM_FILE) \
-		--out-dir $(INTERACTIVE_PKG_DIR) \
-		--target $(WASM_TARGET) \
-		$(FLAGS)
-	wasm-opt $(INTERACTIVE_PKG_DIR)/$(BINDGEN_OUTPUT) -Os -o $(INTERACTIVE_PKG_DIR)/$(BINDGEN_OUTPUT).tmp
-	mv $(INTERACTIVE_PKG_DIR)/$(BINDGEN_OUTPUT).tmp $(INTERACTIVE_PKG_DIR)/$(BINDGEN_OUTPUT)
+	cd web && npm run build
+	rm -rf $(INTERACTIVE_PKG_DIR)
+	cp -R web/dist $(INTERACTIVE_PKG_DIR)
 
 wasm:
 	cargo build --release --no-default-features --target wasm32-unknown-unknown --package $(PACKAGE)
@@ -45,7 +42,7 @@ optimize: bindgen
 
 clean:
 	rm -rf $(PKG_DIR)/*.wasm $(PKG_DIR)/*.js
-	rm -rf $(INTERACTIVE_PKG_DIR)/*.wasm $(INTERACTIVE_PKG_DIR)/*.js
+	rm -rf $(INTERACTIVE_PKG_DIR)
 
 equationpage: $(SUBSET_WOFF2)
 	cargo run --example equations --package math-core > playground/equations.html

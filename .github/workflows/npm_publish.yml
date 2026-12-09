@@ -57,3 +57,13 @@ jobs:
           npm test
       - run: npm publish
         working-directory: nodejs
+      - name: Build the web package
+        working-directory: web
+        run: |
+          npm run build
+      - name: Run the tests of the web package
+        working-directory: web
+        run: |
+          npm test
+      - run: npm publish
+        working-directory: web
