@@ -204,7 +204,13 @@ impl LatexErrKind {
                 )?;
             }
             LatexErrKind::DisallowedChar(got) => {
-                write!(s, "Disallowed character in text group: '{got}'.")?;
+                // Control characters would be invisible (or worse) in the message, so we
+                // give their code point instead.
+                if got.is_control() {
+                    write!(s, "Disallowed character: U+{:04X}.", u32::from(*got))?;
+                } else {
+                    write!(s, "Disallowed character: '{got}'.")?;
+                }
             }
             LatexErrKind::UnsupportedUnicodeMath(got) => {
                 write!(

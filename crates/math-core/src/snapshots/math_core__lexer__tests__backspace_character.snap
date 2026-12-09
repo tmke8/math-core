@@ -1,0 +1,11 @@
+---
+source: crates/math-core/src/lexer.rs
+expression: "\bar{x}"
+---
+Error: Disallowed character: U+0008.
+   ╭─[ <input>:1:1 ]
+   │
+ 1 │ ar{x}
+   │ ┬  
+   │ ╰── disallowed character
+───╯

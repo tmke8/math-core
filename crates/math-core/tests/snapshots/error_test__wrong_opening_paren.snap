@@ -2,7 +2,7 @@
 source: crates/math-core/tests/error_test.rs
 expression: "\\begin[matrix} x \\end{matrix}"
 ---
-Error: Disallowed character in text group: '['.
+Error: Disallowed character: '['.
    ╭─[ <input>:1:7 ]
    │
  1 │ \begin[matrix} x \end{matrix}

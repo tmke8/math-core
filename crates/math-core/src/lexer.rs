@@ -165,10 +165,15 @@ impl<'source> Lexer<'source> {
         }
         let mut span = Span::new(loc, loc + ch.len_utf8());
         let tok = match ch {
-            '\u{0}' => {
+            // Control characters are not valid input (TeX treats them as invalid characters,
+            // and most of them are not allowed in XML). They usually come from a botched
+            // escape, like `\b` in `\bar` turning into U+0008 in a JSON string, so we reject
+            // them instead of silently rendering them. Tab, newline, carriage return and
+            // form feed don't get here, because they have been skipped as whitespace.
+            c if c.is_control() => {
                 return Err(Box::new(LatexError(
-                    loc..(loc + 1),
-                    LatexErrKind::DisallowedChar(ch),
+                    loc..(loc + c.len_utf8()),
+                    LatexErrKind::DisallowedChar(c),
                 )));
             }
             ' ' => Token::Letter(symbol::NO_BREAK_SPACE, Mode::MathOrText),
@@ -401,6 +406,7 @@ mod tests {
             ("space_and_number", r"\ 1"),
             ("space_in_text", r"\text{  x   y z}"),
             ("comment", "ab%hello\ncd"),
+            ("whitespace_control_characters", "x\t\u{c}\r\ny"),
             ("comment_before_indented_line", "ab%hello\n  cd"),
             (
                 "comment_after_whitespace_before_indented",
@@ -463,6 +469,9 @@ mod tests {
             ),
             ("null_character_in_input", "x + \u{0} + y"),
             ("null_character_in_string_literal", "\\text{\u{0}}"),
+            ("backspace_character", "\u{8}ar{x}"),
+            ("control_character_in_text", "\\text{a\u{1b}b}"),
+            ("c1_control_character", "x\u{85}"),
         ];
         for (name, problem) in problems.into_iter() {
             let mut lexer = Lexer::new(problem);
@@ -549,10 +558,8 @@ mod tests {
     fn test_rejected_limited_ascii() {
         // verify that these characters are not recovered by `recover_limited_ascii`
         let test_cases = [
-            // control character
-            "\u{007F}",
             // non-ASCII characters
-            "\u{0080}",
+            // (control characters like U+007F are rejected by the lexer already)
             "\u{00A0}",
             "\u{00FF}",
             // reserved characters

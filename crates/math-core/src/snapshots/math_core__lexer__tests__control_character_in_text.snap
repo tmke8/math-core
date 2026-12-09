@@ -1,0 +1,11 @@
+---
+source: crates/math-core/src/lexer.rs
+expression: "\\text{a\u001bb}"
+---
+Error: Disallowed character: U+001B.
+   ╭─[ <input>:1:8 ]
+   │
+ 1 │ \text{ab}
+   │        ┬  
+   │        ╰── disallowed character
+───╯

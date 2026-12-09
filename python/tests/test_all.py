@@ -101,7 +101,7 @@ def test_continue_on_error():
     )
     assert (
         converter.convert_with_local_state("\\begin{\"} '&", displaystyle=True)
-        == '<p class="math-core-error" title="7: Disallowed character in text group: \'&quot;\'."><code>\\begin{"} \'&amp;</code></p>'
+        == '<p class="math-core-error" title="7: Disallowed character: \'&quot;\'."><code>\\begin{"} \'&amp;</code></p>'
     )
 
 
