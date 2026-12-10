@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["dist", "test", "types"]
+  "include": ["test"]
 }
