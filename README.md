@@ -199,10 +199,11 @@ hb-subset \
 	--output-file=NewCMMath-Book-subset.otf \
 	--text-file=all_math_characters.txt \
 	--layout-features=ssty,kern,aalt \
+	--name-IDs='*' \
 	--desubroutinize \
 	NewCMMath-Book.otf
 ```
-The flag `--layout-features=ssty,kern,aalt` is important here because it ensures we keep all the font features needed for math typesetting. The flag `--desubroutinize` removes any use of CFF subroutines, because it’s better to leave compression entirely to WOFF2. To get an even smaller file, one could remove the `ssty` font feature, because currently only Firefox makes use of it anyway, but this will obviously result in worse rendering in Firefox.
+The flag `--layout-features=ssty,kern,aalt` is important here because it ensures we keep all the font features needed for math typesetting. The flag `--name-IDs='*'` keeps the description and the license in the font's name table, which `hb-subset` would otherwise drop; for the fonts from math-core-fonts, these say that the font is a modified version and where the original is, which their licenses require. The flag `--desubroutinize` removes any use of CFF subroutines, because it’s better to leave compression entirely to WOFF2. To get an even smaller file, one could remove the `ssty` font feature, because currently only Firefox makes use of it anyway, but this will obviously result in worse rendering in Firefox.
 
 Alternatively, you can also use [fonttools](https://pypi.org/project/fonttools/) instead of `hb-subset` for font subsetting. The command to run will be similar.
 

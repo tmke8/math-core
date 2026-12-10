@@ -66,11 +66,15 @@ scripts/all_symbols.txt: crates/mathml-renderer/src/symbol.rs playground/index.h
 
 subset: $(SUBSET_WOFF2)
 
+# `--name-IDs='*'` keeps the description and the license in the name table (IDs 10, 13 and
+# 14), which hb-subset drops by default; they mark the font as a modified version, as the GUST
+# Font License requires. The notice and the license texts are in `playground/fonts/` as well.
 $(SUBSET_OTF): scripts/all_symbols.txt $(SOURCE_OTF)
 	hb-subset \
 		--output-file=$@ \
 		--text-file=$< \
 		--layout-features=ssty,kern,aalt \
+		--name-IDs='*' \
 		--desubroutinize \
 		$(SOURCE_OTF)
 
