@@ -6,7 +6,10 @@
     "moduleResolution": "bundler",
     "noEmit": true,
     "checkJs": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "paths": {
+      "math-core-web-interactive": ["./pkg/math_core.d.ts"]
+    }
   },
   "include": ["*.js"],
   "exclude": ["pkg"]

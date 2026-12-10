@@ -18,10 +18,9 @@ jobs:
         with:
           node-version: latest
           cache: 'npm'
-          cache-dependency-path: nodejs/package-lock.json
+          cache-dependency-path: package-lock.json
 
-      - working-directory: nodejs
-        run: npm install
+      - run: npm install
 
       - name: Install wasm target
         run: |
@@ -47,11 +46,17 @@ jobs:
           chmod: 0755
 
       - name: Build the wasm module
-        working-directory: nodejs
         run: |
-          npm run build
+          npm run build -w math-core
 
       - name: Run the tests
-        working-directory: nodejs
         run: |
-          npm test
+          npm test -w math-core
+
+      - name: Build the web package
+        run: |
+          npm run build -w math-core-web-interactive
+
+      - name: Run the tests of the web package
+        run: |
+          npm test -w math-core-web-interactive

@@ -81,6 +81,7 @@ fn error_report(_error: &CoreLatexError, _source_name: &str, _input: &str) -> Op
     None
 }
 
+#[cfg(any(feature = "local-conversions", feature = "all-conversions"))]
 #[wasm_bindgen]
 pub struct LatexToMathML {
     inner: math_core::LatexToMathML,
@@ -295,6 +296,7 @@ fn macro_error((e, _, context): math_core::MacroParseError) -> LatexError {
     }
 }
 
+#[cfg(any(feature = "local-conversions", feature = "all-conversions"))]
 #[wasm_bindgen]
 impl LatexToMathML {
     #[wasm_bindgen(constructor)]
@@ -311,6 +313,7 @@ impl LatexToMathML {
         })
     }
 
+    #[cfg(feature = "local-conversions")]
     #[wasm_bindgen(unchecked_return_type = "string")]
     pub fn convert_with_local_state(
         &self,

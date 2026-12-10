@@ -22,7 +22,7 @@ A Node.js library for converting LaTeX math expressions to MathML Core.
 npm i math-core
 ```
 
-> **Note:** This package is for Node.js (and compatible runtimes like Bun) only. It cannot be used in the browser, because it uses `readFileSync` from `node:fs` to load the underlying WASM module.
+> **Note:** This package is for Node.js (and compatible runtimes like Bun) only. It cannot be used in the browser, because it uses `readFileSync` from `node:fs` to load the underlying WASM module. For the browser and for bundled applications, use [`math-core-web-interactive`](https://www.npmjs.com/package/math-core-web-interactive).
 
 ## Quick Start
 

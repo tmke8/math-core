@@ -1,4 +1,4 @@
-import init, { InteractiveDocument } from "./pkg/math_core_wasm.js";
+import init, { InteractiveDocument } from "math-core-web-interactive";
 
 /**
  * A math snippet, in the form the converter takes it.

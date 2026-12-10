@@ -26,8 +26,7 @@ jobs:
       # Ensure npm 11.5.1 or later is installed
       - name: Update npm
         run: npm install -g npm@latest
-      - working-directory: nodejs
-        run: npm install
+      - run: npm install
       - name: Install wasm target
         run: |
           rustup target add wasm32-unknown-unknown
@@ -47,13 +46,24 @@ jobs:
           tag: version_${{ env.BINARYEN_VERSION }}
           binaries-location: binaryen-version_${{ env.BINARYEN_VERSION }}/bin
           chmod: 0755
+      # The `version` fields in the `package.json` files are placeholders; the npm packages get
+      # the version of the Rust crate.
+      - name: Set the version of the npm packages
+        run: |
+          VERSION=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "math-core") | .version')
+          npm version "$VERSION" --workspaces --no-git-tag-version
       - name: Build the wasm module
-        working-directory: nodejs
         run: |
-          npm run build
+          npm run build -w math-core
       - name: Run the tests
-        working-directory: nodejs
         run: |
-          npm test
-      - run: npm publish
-        working-directory: nodejs
+          npm test -w math-core
+      - run: npm publish -w math-core
+      - name: Build the web package
+        run: |
+          npm run build -w math-core-web-interactive
+      - name: Run the tests of the web package
+        run: |
+          npm test -w math-core-web-interactive
+      - run: npm publish -w math-core-web-interactive

@@ -21,8 +21,12 @@ js-sys = "0.3.82"
 lol_alloc = "0.4.1"
 
 [features]
-default = ["all-conversions", "interactive"]
+default = ["local-conversions", "all-conversions", "interactive"]
+# Adds the `ariadne` crate, for error reporting.
 ariadne = ["dep:ariadne", "math-core/ariadne"]
+# Adds the conversion methods that only convert a single snippet of math, without maintaining any global state.
+local-conversions = []
+# Adds the conversion methods that maintain global state.
 all-conversions = []
 # Adds the `InteractiveDocument` class, for documents whose math changes over time.
 interactive = []
