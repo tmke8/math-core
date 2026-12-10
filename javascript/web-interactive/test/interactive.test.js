@@ -87,6 +87,21 @@ describe("InteractiveDocument", () => {
     );
   });
 
+  it("throws for an invalid macro, with the index of the macro", () => {
+    const macros = new Map([
+      ["RR", "\\mathbb{R}"],
+      ["CC", "\\mathb{C}"],
+    ]);
+    assert.throws(
+      () => new InteractiveDocument({ macros }),
+      (e) =>
+        e instanceof LatexError &&
+        e.message === 'Unknown command "\\mathb".' &&
+        e.context === "\\mathb{C}" &&
+        e.index === 1,
+    );
+  });
+
   it("returns an error snippet with `throwOnError: false`", () => {
     const doc = new InteractiveDocument({ throwOnError: false });
     doc.insert(0, "\\frac", false);

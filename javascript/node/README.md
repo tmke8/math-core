@@ -218,7 +218,7 @@ Error thrown when LaTeX parsing or conversion fails.
 | `context` | `string \| undefined` | The relevant LaTeX source. |
 | `start` | `number` | Start offset of the error in the source. |
 | `end` | `number` | End offset of the error in the source. |
-| `index` | `number \| undefined` | Index of the failing snippet; only set by `convert_all`. |
+| `index` | `number \| undefined` | Index of the failing snippet, set by `convert_all`; or, if a macro in the `macros` option cannot be parsed, the index of that macro in the map. |
 
 ## Why MathML Core?
 

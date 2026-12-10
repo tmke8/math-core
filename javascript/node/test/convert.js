@@ -152,6 +152,25 @@ describe("Convert Tests", function () {
           assert.equal(e.context, "\\mathb{R}");
           assert.equal(e.start, 0);
           assert.equal(e.end, 6);
+          assert.equal(e.index, 0);
+          return true;
+        },
+      );
+    });
+    it("should give the index of the invalid macro definition", function () {
+      const macros = new Map();
+      macros.set("RR", "\\mathbb{R}");
+      macros.set("CC", "\\mathb{C}");
+      assert.throws(
+        () => {
+          new LatexToMathML({
+            macros,
+          });
+        },
+        (e) => {
+          assert.ok(e instanceof LatexError);
+          assert.equal(e.context, "\\mathb{C}");
+          assert.equal(e.index, 1);
           return true;
         },
       );
