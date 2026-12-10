@@ -6,7 +6,8 @@
     "moduleResolution": "NodeNext",
     "checkJs": true,
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "types": ["node"]
   },
   "include": ["dist", "test", "types"]
 }
