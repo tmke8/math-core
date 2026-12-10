@@ -1,0 +1,42 @@
+NewCMMath-Book.otf / NewCMMath-Book.woff2 (math-core-fonts)
+============================================================
+
+These files are a MODIFIED VERSION of New Computer Modern Math, Book weight, by
+Antonis Tsolomitis. They are not the original font, and the original authors do not
+support them. Please report problems with them to
+https://github.com/tmke8/math-core-fonts/issues.
+
+Original
+--------
+New Computer Modern, https://ctan.org/pkg/newcomputermodern
+The version these files are based on is given in the font's version string (name ID 5).
+
+Changes
+-------
+The font is patched so that MathML renders correctly in browsers. No outline is
+redrawn; the patches only move existing outlines between code points or within their
+glyph boxes, change advance widths, and add metadata:
+
+- Primes (U+2032-U+2037, U+2057) take the shapes and widths of their script-size
+  variants.
+- The non-combining breve (U+02D8) and caron (U+02C7) take the outlines of the
+  combining ones.
+- The combining right arrow, three dots and four dots above (U+20D7, U+20DB, U+20DC),
+  the breve and the caron are centred in their advance widths.
+- The accents U+0060, U+00A8, U+00AF, U+00B4, U+02C6, U+02C7, U+02D8, U+02D9, U+02DA,
+  U+02DC, U+20D7, U+20DB and U+20DC are moved down onto the baseline.
+- The variation sequences <letter, U+FE00> are declared for the 52 script and
+  bold-script capitals, as default variation sequences.
+- The name table marks the font as modified (name IDs 3, 5, 10, 13 and 14).
+
+The patches are applied at build time by NewComputerModernMath/patches.py to the
+unmodified upstream source, NewComputerModernMath/NewCMMath-Book.sfd, in
+https://github.com/tmke8/math-core-fonts. The reasons for each change are explained in
+the README of that repository, https://github.com/tmke8/math-core-fonts#what-is-patched.
+
+License
+-------
+The font is released under the GUST Font License (GUST-FONT-LICENSE.txt), which is the
+LaTeX Project Public License, version 1.3c or later (lppl.txt), with an additional
+request to rename derived fonts. That request is not legally binding, and the names of
+the font are unchanged, so that it can be used in place of the original.
