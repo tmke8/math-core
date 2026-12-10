@@ -5,8 +5,8 @@ import init, {
   initSync,
   InteractiveDocument,
   LatexError,
-  LatexToMathML,
 } from "../dist/math_core.js";
+import * as mathCore from "../dist/math_core.js";
 
 const wasmBytes = readFileSync(
   new URL("../dist/math_core_bg.wasm", import.meta.url),
@@ -25,27 +25,15 @@ const LABELLED = {
 describe("initialization", () => {
   it("can be repeated asynchronously", async () => {
     await init({ module_or_path: wasmBytes });
-    const converter = new LatexToMathML({});
-    assert.equal(
-      converter.convert_with_local_state("x", false),
-      "<math><mi>x</mi></math>",
-    );
+    const doc = new InteractiveDocument({});
+    doc.insert(0, "x", false);
+    assert.equal(doc.get(0), "<math><mi>x</mi></math>");
   });
 });
 
-describe("LatexToMathML", () => {
-  it("converts a single snippet", () => {
-    const converter = new LatexToMathML({});
-    assert.equal(
-      converter.convert_with_local_state("x\\sum x", true),
-      '<math display="block"><mi>x</mi><mo>∑</mo><mi>x</mi></math>',
-    );
-  });
-
-  it("does not have the methods of the `all-conversions` feature", () => {
-    const converter = new LatexToMathML({});
-    assert.equal("convert_all" in converter, false);
-    assert.equal("convert_with_global_state" in converter, false);
+describe("exports", () => {
+  it("do not include `LatexToMathML`", () => {
+    assert.equal("LatexToMathML" in mathCore, false);
   });
 });
 

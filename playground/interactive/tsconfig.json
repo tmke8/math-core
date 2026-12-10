@@ -8,7 +8,7 @@
     "checkJs": true,
     "skipLibCheck": true,
     "paths": {
-      "math-core-web": ["./pkg/math_core.d.ts"]
+      "math-core-web-interactive": ["./pkg/math_core.d.ts"]
     }
   },
   "include": ["*.js"],

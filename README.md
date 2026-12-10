@@ -101,14 +101,14 @@ npm i math-core
 ```
 
 ### Package for the browser and bundlers
-The package `math-core-web` contains the `InteractiveDocument` class, for documents whose math
-changes over time, as in an editor. Install it with
+The package `math-core-web-interactive` contains the `InteractiveDocument` class, for documents
+whose math changes over time, as in an editor. Install it with
 
 ```
-npm i math-core-web
+npm i math-core-web-interactive
 ```
 
-See [its README](web/README.md) for how to load it.
+See [its README](javascript/web-interactive/README.md) for how to load it.
 
 ## Required CSS
 ### CSS for math font

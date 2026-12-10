@@ -1,6 +1,6 @@
 {
-  "name": "math-core-web",
-  "version": "0.9.1",
+  "name": "math-core-web-interactive",
+  "version": "0.0.0-development",
   "description": "Convert LaTeX to MathML Core, in the browser and with bundlers",
   "homepage": "https://github.com/tmke8/math-core#readme",
   "bugs": {
@@ -9,7 +9,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/tmke8/math-core.git",
-    "directory": "web"
+    "directory": "javascript/web-interactive"
   },
   "license": "MIT",
   "author": "Thomas M Kehrenberg",
@@ -31,7 +31,7 @@
     "test": "node --test",
     "build": "npm run build:cargo && npm run build:wasm-bindgen && npm run build:opt",
     "build:cargo": "cargo build --release --target wasm32-unknown-unknown --package math-core-wasm --no-default-features --features interactive",
-    "build:wasm-bindgen": "wasm-bindgen ../target/wasm32-unknown-unknown/release/math_core_wasm.wasm --out-dir ./dist --out-name math_core --target web",
+    "build:wasm-bindgen": "wasm-bindgen ../../target/wasm32-unknown-unknown/release/math_core_wasm.wasm --out-dir ./dist --out-name math_core --target web",
     "build:opt": "wasm-opt dist/math_core_bg.wasm -Os -o dist/math_core_bg.wasm.tmp && mv dist/math_core_bg.wasm.tmp dist/math_core_bg.wasm"
   }
 }

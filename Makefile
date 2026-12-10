@@ -19,16 +19,21 @@ playground/mathmlfixes.css: css/mathmlfixes.css
 	cp $< $@
 
 # The playground for interactive documents, in `playground/interactive`, uses the npm package
-# `math-core-web` from `web/`, which includes the `InteractiveDocument` class; the binary for
-# `playground` is built without it, to keep it small. The page shares the fonts and the CSS of
-# the playground.
+# `math-core-web-interactive` from `javascript/web-interactive/`, which includes the
+# `InteractiveDocument` class; the binary for `playground` is built without it, to keep it small.
+# The page shares the fonts and the CSS of the playground.
 interactive: playground/mathmlfixes.css $(SUBSET_WOFF2)
-	cd web && npm run build
+	cd javascript/web-interactive && npm run build
 	rm -rf $(INTERACTIVE_PKG_DIR)
-	cp -R web/dist $(INTERACTIVE_PKG_DIR)
+	cp -R javascript/web-interactive/dist $(INTERACTIVE_PKG_DIR)
 
 wasm:
-	cargo build --release --no-default-features --target wasm32-unknown-unknown --package $(PACKAGE)
+	cargo build \
+		--release \
+		--target wasm32-unknown-unknown \
+		--package $(PACKAGE) \
+		--no-default-features \
+		--features local-conversions
 
 bindgen: wasm
 	wasm-bindgen target/wasm32-unknown-unknown/release/$(WASM_FILE) \

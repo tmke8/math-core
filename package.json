@@ -1,0 +1,8 @@
+{
+  "name": "math-core-workspace",
+  "private": true,
+  "workspaces": [
+    "javascript/node",
+    "javascript/web-interactive"
+  ]
+}

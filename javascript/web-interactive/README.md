@@ -1,4 +1,4 @@
-# math-core-web
+# math-core-web-interactive
 
 Convert LaTeX math to MathML Core in the browser, or in any application which is put together by
 a bundler (like an Obsidian plugin).
@@ -7,14 +7,14 @@ This package contains the `InteractiveDocument` class, for documents whose math 
 time: it keeps all math snippets of a document, and when a snippet is edited, it tells you which
 snippets now have a different output, for example because an equation number has changed.
 
-To keep the WASM binary small, the package contains nothing else beyond a minimal
-`LatexToMathML` class. For conversions in Node.js, with the full `LatexToMathML` class, use the
-package [`math-core`](https://www.npmjs.com/package/math-core).
+To keep the WASM binary small, the package contains nothing else; in particular, it does not
+contain the `LatexToMathML` class. For conversions with `LatexToMathML`, use the package
+[`math-core`](https://www.npmjs.com/package/math-core).
 
 ## Installation
 
 ```bash
-npm i math-core-web
+npm i math-core-web-interactive
 ```
 
 ## Loading the WASM module
@@ -24,7 +24,7 @@ The module must be initialized once, before anything else is used.
 In the browser, the default export loads `math_core_bg.wasm` from next to `math_core.js`:
 
 ```javascript
-import init, { InteractiveDocument } from "math-core-web";
+import init, { InteractiveDocument } from "math-core-web-interactive";
 
 await init();
 ```
@@ -34,8 +34,8 @@ bundle and pass them to `initSync`. With esbuild, for example, use the `binary` 
 (`loader: { ".wasm": "binary" }`):
 
 ```javascript
-import { initSync, InteractiveDocument } from "math-core-web";
-import wasmBytes from "math-core-web/math_core_bg.wasm";
+import { initSync, InteractiveDocument } from "math-core-web-interactive";
+import wasmBytes from "math-core-web-interactive/math_core_bg.wasm";
 
 initSync({ module: wasmBytes });
 ```
@@ -93,11 +93,6 @@ of range.
 - `get(index: number): string` — The current MathML output of the snippet at `index`. For a
   snippet which could not be converted, this throws a `LatexError`, or returns the error as HTML
   if `throwOnError` is `false`.
-
-### `LatexToMathML`
-
-Only `convert_with_local_state(latex: string, displayStyle: boolean): string` is available, for
-converting a single snippet on its own.
 
 ### `LatexError`
 

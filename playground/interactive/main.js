@@ -1,4 +1,4 @@
-import init, { InteractiveDocument } from "math-core-web";
+import init, { InteractiveDocument } from "math-core-web-interactive";
 
 /**
  * A math snippet, in the form the converter takes it.
