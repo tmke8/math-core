@@ -1,15 +1,10 @@
 # math-core-web-interactive
 
-Convert LaTeX math to MathML Core in the browser, or in any application which is put together by
-a bundler (like an Obsidian plugin).
+Convert LaTeX math to MathML Core in the browser, or in any application which is put together by a bundler.
 
-This package contains the `InteractiveDocument` class, for documents whose math changes over
-time: it keeps all math snippets of a document, and when a snippet is edited, it tells you which
-snippets now have a different output, for example because an equation number has changed.
+This package contains the `InteractiveDocument` class, for documents whose math changes over time: it tracks all math snippets in a document, and when a snippet is edited, it tells you which snippets now have a different output, for example because an equation number has changed.
 
-To keep the WASM binary small, the package contains nothing else; in particular, it does not
-contain the `LatexToMathML` class. For conversions with `LatexToMathML`, use the package
-[`math-core`](https://www.npmjs.com/package/math-core).
+To keep the WASM binary small, the package does not contain any of the other conversion methods present in the [`math-core`](https://www.npmjs.com/package/math-core) package.
 
 ## Installation
 
@@ -29,9 +24,8 @@ import init, { InteractiveDocument } from "math-core-web-interactive";
 await init();
 ```
 
-When the application is bundled into a single file, include the bytes of the WASM file in the
-bundle and pass them to `initSync`. With esbuild, for example, use the `binary` loader
-(`loader: { ".wasm": "binary" }`):
+When the application is bundled into a single file, include the bytes of the WASM file in the bundle and pass them to `initSync`.
+With esbuild, for example, use the `binary` loader (`loader: { ".wasm": "binary" }`):
 
 ```javascript
 import { initSync, InteractiveDocument } from "math-core-web-interactive";
@@ -69,14 +63,11 @@ for (const index of changed) {
 new InteractiveDocument(options: MathCoreOptions)
 ```
 
-The options are the same as those of the `math-core` package; see
-[its documentation](https://github.com/tmke8/math-core/tree/main/nodejs#api-reference).
-`throwOnError` decides what `get` does for a snippet which could not be converted; editing the
-document never throws because of such a snippet.
+The options are the same as those of the `math-core` package; see [its documentation](https://github.com/tmke8/math-core/tree/main/nodejs#api-reference).
+`throwOnError` decides what `get` does for a snippet which could not be converted, but editing the document never throws because of such a snippet.
 
 All methods which edit the document return the indices of the snippets whose output has changed,
-in ascending order, as they are after the edit. A `RangeError` is thrown for an index which is out
-of range.
+in ascending order, as they are after the edit. A `RangeError` is thrown for an index which is out of range.
 
 - `length: number` — The number of snippets in the document.
 - `splice(start: number, deleteCount: number, snippets: MathSnippet[]): Uint32Array` — Remove
@@ -96,8 +87,7 @@ of range.
 
 ### `LatexError`
 
-Has the same properties as in the `math-core` package, except that `report` is always
-`undefined`.
+Has the same properties as in the `math-core` package, except that `report` is always `undefined`.
 
 ## License
 
