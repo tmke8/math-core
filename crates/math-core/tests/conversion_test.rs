@@ -1430,3 +1430,14 @@ fn forward_references_test() {
     assert_snapshot!("forward_ref_snippet1", snippet1.mathml, latex_snippets[0].0);
     assert_snapshot!("forward_ref_snippet2", snippet2.mathml, latex_snippets[1].0);
 }
+
+/// Every bracket without a closing one used to double the time, so this never finished.
+#[test]
+fn unclosed_brackets_are_fast() {
+    let converter = LatexToMathML::new(MathCoreConfig::default(), vec![]).unwrap();
+    for pattern in ["(", "[a", "((a)", r"\langle ", r"a(\sin "] {
+        let latex = pattern.repeat(500);
+        let result = converter.convert_with_local_state(&latex, MathDisplay::Inline);
+        assert!(result.is_ok(), "failed to convert many `{pattern}`");
+    }
+}
