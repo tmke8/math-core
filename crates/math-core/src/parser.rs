@@ -77,6 +77,8 @@ struct ParserState<'arena> {
     /// detecting that, we simply stop after a while, as LaTeX and KaTeX do. How long that
     /// takes is configurable; see [`crate::MaxExpansions`].
     expansions_left: u32,
+    recursion_depth: usize,
+    max_depth: u32,
 }
 
 /// Whether a display environment (see [`Env::is_display_env`]) may begin at the current
@@ -254,8 +256,28 @@ impl<'state, 'arena> Parser<'state, 'arena> {
                 display_env,
                 vertical_line_def: None,
                 expansions_left: parser_cfg.max_expansions.0,
+                recursion_depth: 0,
+                max_depth: parser_cfg.max_depth.0,
             },
         })
+    }
+
+    #[inline]
+    fn with_depth<T>(
+        &mut self,
+        span: Span,
+        f: impl FnOnce(&mut Self) -> ParseResult<T>,
+    ) -> ParseResult<T> {
+        if self.state.recursion_depth >= self.state.max_depth as usize {
+            return Err(Box::new(LatexError(
+                span.into(),
+                LatexErrKind::NestingDepthExceeded(self.state.max_depth),
+            )));
+        }
+        self.state.recursion_depth += 1;
+        let res = f(self);
+        self.state.recursion_depth -= 1;
+        res
     }
 
     #[inline(never)]
@@ -346,6 +368,18 @@ impl<'state, 'arena> Parser<'state, 'arena> {
         prev_class: Class,
         keep_end_token: bool,
     ) -> ParseResult<Vec<&'arena Node<'arena>>> {
+        let span = self.tokens.peek().span();
+        self.with_depth(span, |this| {
+            this.parse_sequence_inner(sequence_end, prev_class, keep_end_token)
+        })
+    }
+
+    fn parse_sequence_inner(
+        &mut self,
+        sequence_end: SequenceEnd,
+        prev_class: Class,
+        keep_end_token: bool,
+    ) -> ParseResult<Vec<&'arena Node<'arena>>> {
         let mut nodes = Vec::new();
         let mut infix_frac: Option<(Vec<&'arena Node<'arena>>, bool, Option<InfixDelim>)> = None;
 
@@ -422,6 +456,16 @@ impl<'state, 'arena> Parser<'state, 'arena> {
     ///
     /// With `numbered`, the rows are the rows of the equation, which carry the equation numbers.
     fn parse_table_rows(
+        &mut self,
+        env_span: Span,
+        numbered: bool,
+    ) -> ParseResult<(&'arena [TableRow<'arena>], Env, Span)> {
+        self.with_depth(env_span, |this| {
+            this.parse_table_rows_inner(env_span, numbered)
+        })
+    }
+
+    fn parse_table_rows_inner(
         &mut self,
         env_span: Span,
         numbered: bool,
@@ -737,6 +781,21 @@ impl<'state, 'arena> Parser<'state, 'arena> {
     /// with the first token of the expansion. This is a loop rather than a tail call, because
     /// one expansion can lead to the next without limit.
     fn parse_token(
+        &mut self,
+        cur_tokloc: ParseResult<TokSpan>,
+        parse_as: ParseAs,
+        prev_class: Class,
+    ) -> ParseResult<(Class, &'arena Node<'arena>)> {
+        let span = match &cur_tokloc {
+            Ok(t) => t.span(),
+            Err(_) => self.tokens.peek().span(),
+        };
+        self.with_depth(span, |this| {
+            this.parse_token_inner(cur_tokloc, parse_as, prev_class)
+        })
+    }
+
+    fn parse_token_inner(
         &mut self,
         cur_tokloc: ParseResult<TokSpan>,
         parse_as: ParseAs,
@@ -3146,6 +3205,16 @@ impl<'state, 'arena> Parser<'state, 'arena> {
     /// or `None` otherwise.
     fn get_bounds(
         &mut self,
+        first: Option<(Token, Span)>,
+    ) -> ParseResult<BoundsWithLimits<'arena>> {
+        let span = first
+            .as_ref()
+            .map_or_else(|| self.tokens.peek().span(), |(_, s)| *s);
+        self.with_depth(span, |this| this.get_bounds_inner(first))
+    }
+
+    fn get_bounds_inner(
+        &mut self,
         mut first: Option<(Token, Span)>,
     ) -> ParseResult<BoundsWithLimits<'arena>> {
         core::debug_assert_matches!(
@@ -3206,6 +3275,13 @@ impl<'state, 'arena> Parser<'state, 'arena> {
     /// The group can contain additional tokens after the bounds;
     /// these are returned in the tuple's second element.
     fn get_bounds_arg(
+        &mut self,
+    ) -> ParseResult<(BoundsWithLimits<'arena>, Vec<&'arena Node<'arena>>)> {
+        let first_span = self.tokens.peek().span();
+        self.with_depth(first_span, Self::get_bounds_arg_inner)
+    }
+
+    fn get_bounds_arg_inner(
         &mut self,
     ) -> ParseResult<(BoundsWithLimits<'arena>, Vec<&'arena Node<'arena>>)> {
         let first = self.tokens.peek();
