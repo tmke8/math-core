@@ -2395,7 +2395,7 @@ impl<'state, 'arena> Parser<'state, 'arena> {
                 self.count_expansion(span)?;
                 self.read_cmd_args(num_args)?;
                 self.tokens
-                    .queue_body_substituting(token_stream, &self.state.cmd_args, span);
+                    .queue_body_substituting(token_stream, &self.state.cmd_args, span)?;
                 return Ok(Parsed::Expansion);
             }
             Token::CustomCmdRef(source, num_args, _, start, end) => {
@@ -2407,7 +2407,7 @@ impl<'state, 'arena> Parser<'state, 'arena> {
                     end,
                     &self.state.cmd_args,
                     span,
-                ) {
+                )? {
                     return Err(Box::new(LatexError(span.into(), LatexErrKind::Internal)));
                 }
                 return Ok(Parsed::Expansion);
@@ -2443,7 +2443,7 @@ impl<'state, 'arena> Parser<'state, 'arena> {
                 // others are not typeset at all, unlike in LaTeX.
                 self.read_cmd_args(4)?;
                 self.tokens
-                    .queue_arg_in_front(self.state.cmd_args.get(chosen), span);
+                    .queue_arg_in_front(self.state.cmd_args.get(chosen), span)?;
                 return Ok(Parsed::Expansion);
             }
             Token::MathChoiceInternal(_, choice) => {

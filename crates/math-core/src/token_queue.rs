@@ -566,22 +566,24 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
         tokens: &[Token],
         args: &CmdArgs<'arena>,
         span: Span,
-    ) {
+    ) -> Result<(), Box<LatexError>> {
         if tokens.is_empty() {
             self.queue_empty_body(span);
-            return;
+            return Ok(());
         }
+        check_queue_capacity(self.queue.len(), tokens.len(), span)?;
         self.queue.reserve(tokens.len());
         // Queue the token stream in the front in reverse order.
         for tok in tokens.iter().rev() {
             match *tok {
                 Token::CustomCmdArg(arg_num) => {
-                    push_arg_front(&mut self.queue, args.get(arg_num), span);
+                    push_arg_front(&mut self.queue, args.get(arg_num), span)?;
                 }
                 tok => self.queue.push_front(tok.into()),
             }
         }
         self.update_next_non_whitespace();
+        Ok(())
     }
 
     /// Queue the body of a custom command which is kept in one of the stores, as
@@ -591,7 +593,7 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
     /// copied out of its store first: the store and the buffer are separate fields, so both
     /// can be borrowed at once.
     ///
-    /// Returns `false` if the range doesn't name a body in that store, which can only happen
+    /// Returns `Ok(false)` if the range doesn't name a body in that store, which can only happen
     /// if something has gone wrong.
     #[must_use]
     pub(super) fn queue_stored_body_substituting(
@@ -601,20 +603,21 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
         end: usize,
         args: &CmdArgs<'arena>,
         span: Span,
-    ) -> bool {
+    ) -> Result<bool, Box<LatexError>> {
         let Some(body) = self.stores.get_body(source, start, end) else {
-            return false;
+            return Ok(false);
         };
         if body.is_empty() {
             self.queue_empty_body(span);
-            return true;
+            return Ok(true);
         }
+        check_queue_capacity(self.queue.len(), body.len(), span)?;
         self.queue.reserve(body.len());
         // Queue the token stream in the front in reverse order.
         for recorded in body.iter().rev() {
             match recorded {
                 RecordedToken::Token(Token::CustomCmdArg(arg_num)) => {
-                    push_arg_front(&mut self.queue, args.get(*arg_num), span);
+                    push_arg_front(&mut self.queue, args.get(*arg_num), span)?;
                 }
                 RecordedToken::Token(tok) => self.queue.push_front((*tok).into()),
                 // A command which the body only refers to by name gets its meaning here, so a
@@ -635,7 +638,7 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
             }
         }
         self.update_next_non_whitespace();
-        true
+        Ok(true)
     }
 
     /// Queue what the body of a custom command with no tokens in it expands to.
@@ -651,9 +654,14 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
 
     /// Queue one argument of a custom command in the front of the buffer, as
     /// [`push_arg_front`] does. Always queues at least one token.
-    pub(super) fn queue_arg_in_front(&mut self, arg: &[QueuedTok<'arena>], span: Span) {
-        push_arg_front(&mut self.queue, arg, span);
+    pub(super) fn queue_arg_in_front(
+        &mut self,
+        arg: &[QueuedTok<'arena>],
+        span: Span,
+    ) -> Result<(), Box<LatexError>> {
+        push_arg_front(&mut self.queue, arg, span)?;
         self.update_next_non_whitespace();
+        Ok(())
     }
 
     /// Resolve buffered tokens for commands which have been defined in the meantime.
@@ -952,6 +960,23 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
     }
 }
 
+/// Upper bound on tokens buffered in [`TokenQueue::queue`] during macro expansion.
+///
+/// Prevents exponential blowup ("billion laughs") when macros duplicate their arguments or expand
+/// to multiple copies of other macros without hitting `MaxExpansions`.
+const MAX_QUEUED_TOKENS: usize = 65_536;
+
+#[inline]
+fn check_queue_capacity(current: usize, adding: usize, span: Span) -> Result<(), Box<LatexError>> {
+    if current.saturating_add(adding) > MAX_QUEUED_TOKENS {
+        return Err(Box::new(LatexError(
+            span.into(),
+            LatexErrKind::HardLimitExceeded,
+        )));
+    }
+    Ok(())
+}
+
 /// Queue the tokens of one argument of a custom command in the front of the buffer.
 ///
 /// An argument with no tokens is queued as an empty group, because an empty argument is
@@ -969,17 +994,20 @@ fn push_arg_front<'arena>(
     queue: &mut VecDeque<QueuedTok<'arena>>,
     arg: &[QueuedTok<'arena>],
     span: Span,
-) {
+) -> Result<(), Box<LatexError>> {
     if arg.is_empty() {
+        check_queue_capacity(queue.len(), 2, span)?;
         queue.reserve(2);
         queue.push_front(TokSpan::new(Token::GroupEnd, span).into());
         queue.push_front(TokSpan::new(Token::GroupBegin, span).into());
     } else {
+        check_queue_capacity(queue.len(), arg.len(), span)?;
         queue.reserve(arg.len());
         for queued in arg.iter().rev() {
             queue.push_front(*queued);
         }
     }
+    Ok(())
 }
 
 fn is_not_whitespace(idx: usize, tok: &Token) -> Option<usize> {
