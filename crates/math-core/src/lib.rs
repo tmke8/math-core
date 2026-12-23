@@ -162,6 +162,23 @@ impl Default for MaxExpansions {
     }
 }
 
+/// The maximum parser recursion depth allowed in one snippet.
+///
+/// Prevents deeply nested expressions (including through custom commands, `\sqrt[...]`,
+/// `\left...\right`, environments, or bounds) from overflowing the call stack.
+///
+/// The default is 64, which keeps recursive parsing safely within Rust's default 2 MiB test-thread
+/// stack even in unoptimized debug builds (where `parse_one_token` frames are large).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(transparent))]
+pub struct MaxDepth(pub u32);
+
+impl Default for MaxDepth {
+    fn default() -> Self {
+        MaxDepth(64)
+    }
+}
+
 /// Which equations get an equation number.
 ///
 /// This mirrors the [`tags` option of MathJax](https://docs.mathjax.org/en/latest/options/input/tex.html),
@@ -244,6 +261,9 @@ pub struct MathCoreConfig {
     /// How many custom commands may be expanded in one snippet before the conversion gives up.
     /// See [`MaxExpansions`].
     pub max_expansions: MaxExpansions,
+    /// Maximum parser recursion depth allowed in one snippet before giving up.
+    /// See [`MaxDepth`].
+    pub max_depth: MaxDepth,
     /// Add this string to the start of every generated `id` attribute.
     /// This is *not* URL escaped. Use the
     /// [percent-encoding](https://crates.io/crates/percent-encoding) crate if you need to.
@@ -261,6 +281,7 @@ struct ParserConfig {
     global_group: bool,
     unicode_substitution: UnicodeSubstitution,
     max_expansions: MaxExpansions,
+    max_depth: MaxDepth,
     tags: TaggingStrategy,
 }
 
@@ -344,6 +365,7 @@ impl LatexToMathML {
             global_group: config.global_group,
             unicode_substitution: config.unicode_substitution,
             max_expansions: config.max_expansions,
+            max_depth: config.max_depth,
             tags: config.tags,
         };
         Ok(Self {

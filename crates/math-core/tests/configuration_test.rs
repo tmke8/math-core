@@ -1,6 +1,7 @@
 use insta::assert_snapshot;
 use math_core::{
-    Indentation, LatexToMathML, MathCoreConfig, MathDisplay, PrettyPrint, TaggingStrategy,
+    Indentation, LatexToMathML, MathCoreConfig, MathDisplay, MaxDepth, PrettyPrint,
+    TaggingStrategy,
 };
 
 #[test]
@@ -209,4 +210,52 @@ fn test_tags_default() {
     assert!(convert(r"\begin{equation} x \end{equation}").contains("<mtext>(1)</mtext>"));
     assert!(!convert(r"x = 1").contains("<mtext>(1)</mtext>"));
     assert!(convert(r"x = 1 \tag{A}").contains("<mtext>(A)</mtext>"));
+}
+
+#[test]
+fn test_max_depth_rejects_pathological_nesting() {
+    let converter = LatexToMathML::new(MathCoreConfig::default(), vec![]).unwrap();
+    let cases = [
+        // Exact repro from issue #1313.
+        format!("{}x{}", "{".repeat(10_000), "}".repeat(10_000)),
+        format!("{}2", r"\frac 1 ".repeat(200)),
+        format!(r"\sqrt[{}x]{{y}}", r"\frac 1 ".repeat(200)),
+        format!(
+            "{}x{}",
+            r"\begin{pmatrix}".repeat(200),
+            r"\end{pmatrix}".repeat(200)
+        ),
+        format!("{}x{}", r"\left(".repeat(200), r"\right)".repeat(200)),
+        r"\def\a{\frac{1}{\a}}\a".to_string(),
+    ];
+    for latex in cases {
+        let err = converter
+            .convert_with_local_state(&latex, MathDisplay::Block)
+            .expect_err("expected nesting depth error");
+        assert!(
+            err.to_string().contains("Nesting depth limit exceeded"),
+            "unexpected error for `{latex}`: {err}"
+        );
+    }
+
+    let tight = LatexToMathML::new(
+        MathCoreConfig {
+            max_depth: MaxDepth(8),
+            ..Default::default()
+        },
+        vec![],
+    )
+    .unwrap();
+    assert!(
+        tight
+            .convert_with_local_state(r"\frac{1}{2}", MathDisplay::Inline)
+            .is_ok()
+    );
+    let err = tight
+        .convert_with_local_state(r"\frac{1}{\frac{1}{\frac{1}{2}}}", MathDisplay::Inline)
+        .expect_err("expected custom max_depth error");
+    assert!(
+        err.to_string()
+            .contains("Nesting depth limit exceeded (8)")
+    );
 }

@@ -11,7 +11,7 @@ static ALLOCATOR: AssumeSingleThreaded<FreeListAllocator> =
 
 use js_sys::{Array, Map};
 use math_core::{
-    CssClassNames, LatexError as CoreLatexError, MathDisplay, MaxExpansions, PrettyPrint,
+    CssClassNames, LatexError as CoreLatexError, MathDisplay, MaxDepth, MaxExpansions, PrettyPrint,
 };
 use wasm_bindgen::prelude::*;
 
@@ -270,6 +270,7 @@ impl ParsedOptions {
             max_expansions: js_config
                 .maxExpansions()
                 .map_or_else(MaxExpansions::default, MaxExpansions),
+            max_depth: MaxDepth::default(),
             id_prefix: id_prefix.unwrap_or_default(),
             tags,
         };
