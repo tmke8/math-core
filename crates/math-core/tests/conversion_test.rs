@@ -409,6 +409,7 @@ fn inline_equations() {
         ("mathrm_nested3", r"\mathrm{ab\mathit{cd}ef}"),
         ("mathrm_nested4", r"\mathit{\mathrm{a}}"),
         ("mathrm_multiletter", r"\mathrm{abc}"),
+        ("mathrm_with_quotes", r#"\mathrm{`a"}"#),
         (
             "complicated_operatorname",
             r"\operatorname {{\pi} o \pounds a}",
@@ -1244,6 +1245,10 @@ fn block_equations() {
         (
             "label_with_plus_from_custom_cmd_arg",
             r"\newcommand{\lab}[1]{x\label{#1}}\begin{equation}\lab+\quad\eqref{+}\end{equation}",
+        ),
+        (
+            "label_with_quotes",
+            r#"\begin{equation}x\label{"a`<}\quad\eqref{"a`<}\end{equation}"#,
         ),
     ];
 

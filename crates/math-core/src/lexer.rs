@@ -177,7 +177,12 @@ impl<'source> Lexer<'source> {
                 )));
             }
             ' ' => Token::Letter(symbol::NO_BREAK_SPACE, Mode::MathOrText),
-            '"' => Token::Letter(symbol::RIGHT_DOUBLE_QUOTATION_MARK, Mode::MathOrText),
+            // `"` and `` ` `` are wrapped, so that they can be told apart from the quotation marks
+            // they produce when recovering the ASCII characters; see `recover_limited_ascii`.
+            '"' => Token::MathOrTextMode(
+                &Token::Letter(symbol::RIGHT_DOUBLE_QUOTATION_MARK, Mode::MathOrText),
+                symbol::RIGHT_DOUBLE_QUOTATION_MARK,
+            ),
             // In a custom command, `#` is used to denote a parameter. We always lex it as such
             // and leave it to the consumer of the tokens to decide whether a parameter is
             // allowed in that position.
@@ -231,7 +236,10 @@ impl<'source> Lexer<'source> {
             ']' => Token::SquareBracketClose,
             '^' => Token::Superscript,
             '_' => Token::Subscript,
-            '`' => Token::Letter(symbol::LEFT_SINGLE_QUOTATION_MARK, Mode::MathOrText),
+            '`' => Token::MathOrTextMode(
+                &Token::Letter(symbol::LEFT_SINGLE_QUOTATION_MARK, Mode::MathOrText),
+                symbol::LEFT_SINGLE_QUOTATION_MARK,
+            ),
             '{' => Token::GroupBegin,
             '}' => Token::GroupEnd,
             '~' => Token::NonBreakingSpace,
@@ -369,6 +377,8 @@ pub(crate) fn recover_limited_ascii(tok: Token) -> Option<char> {
             Token::Prime(PrimeKind::Single),
             symbol::RIGHT_SINGLE_QUOTATION_MARK,
         ) => Some('\''),
+        Token::MathOrTextMode(_, symbol::RIGHT_DOUBLE_QUOTATION_MARK) => Some('"'),
+        Token::MathOrTextMode(_, symbol::LEFT_SINGLE_QUOTATION_MARK) => Some('`'),
         Token::Whitespace => Some(' '),
         // Only `~` produces a bare `NonBreakingSpace`; commands like `\nobreakspace` wrap it
         // in `MathOrTextMode` with a non-ASCII character, so they are not recovered here.
