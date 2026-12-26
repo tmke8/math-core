@@ -1430,3 +1430,27 @@ fn forward_references_test() {
     assert_snapshot!("forward_ref_snippet1", snippet1.mathml, latex_snippets[0].0);
     assert_snapshot!("forward_ref_snippet2", snippet2.mathml, latex_snippets[1].0);
 }
+
+#[test]
+fn style_before_infix_fraction_stays_in_numerator() {
+    let converter = LatexToMathML::new(MathCoreConfig::default(), vec![]).unwrap();
+    for (input, grouped) in [
+        (
+            r"{\scriptstyle a \over \scriptstyle b}",
+            r"{{\scriptstyle a} \over \scriptstyle b}",
+        ),
+        (
+            r"{x+\displaystyle a \choose b}",
+            r"{x+{\displaystyle a} \choose b}",
+        ),
+        (r"{x+\color{red} a \atop b}", r"{x+{\color{red} a} \atop b}"),
+    ] {
+        let convert = |latex: &str| {
+            converter
+                .convert_with_local_state(latex, MathDisplay::Inline)
+                .unwrap()
+                .mathml
+        };
+        assert_eq!(convert(input), convert(grouped), "{input}");
+    }
+}

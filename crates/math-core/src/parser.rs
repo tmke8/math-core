@@ -130,9 +130,14 @@ impl SequenceEnd {
                 _ => false,
             },
             SequenceEnd::AnyEndToken => match other {
-                Token::Eoi | Token::GroupEnd | Token::End(_) | Token::Right | Token::NewColumn => {
-                    true
-                }
+                Token::Eoi
+                | Token::GroupEnd
+                | Token::End(_)
+                | Token::Right
+                | Token::NewColumn
+                // The enclosing sequence owns the full numerator, including
+                // any nodes before the style or color switch.
+                | Token::InfixGenFrac { .. } => true,
                 // Where `\\` is not meaningful, it is ignored, so a switch like `\color`
                 // continues past it.
                 Token::NewLine => env.meaningful_newlines,
