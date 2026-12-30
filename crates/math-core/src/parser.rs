@@ -3525,7 +3525,7 @@ impl<'state, 'arena> Parser<'state, 'arena> {
         let mut first_char: Option<SuperChar> = None;
 
         // Loop until we find a non-letter token.
-        while let tok = self.tokens.peek().token()
+        while let tok = self.tokens.peek().token().unwrap_math_ref()
             && match tok {
                 Token::Letter(_, _) | Token::UprightLetter(_, _) => true,
                 // Symbols like `\alpha` are only affected by some variants. If they are not
@@ -4238,8 +4238,7 @@ mod tests {
 
     #[test]
     fn string_literal_test() {
-        // let literal = r#" !"'()*+,-./012:;<=>?@`ABCabc|"#;
-        let literal = r#" !()*+,-./012:;<=>?@ABCabc|"#;
+        let literal = r#" !"'()*+,-./012:;<=>?@`ABCabc|"#;
         let input = format!("{{{}}}", literal);
         let arena = Arena::new();
         let parser_cfg = crate::ParserConfig::default();
