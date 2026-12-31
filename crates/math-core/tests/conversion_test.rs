@@ -1459,3 +1459,14 @@ fn style_before_infix_fraction_stays_in_numerator() {
         assert_eq!(convert(input), convert(grouped), "{input}");
     }
 }
+
+/// Every bracket without a closing one used to double the time, so this never finished.
+#[test]
+fn unclosed_brackets_are_fast() {
+    let converter = LatexToMathML::new(MathCoreConfig::default(), vec![]).unwrap();
+    for pattern in ["(", "[a", "((a)", r"\langle ", r"a(\sin "] {
+        let latex = pattern.repeat(500);
+        let result = converter.convert_with_local_state(&latex, MathDisplay::Inline);
+        assert!(result.is_ok(), "failed to convert many `{pattern}`");
+    }
+}

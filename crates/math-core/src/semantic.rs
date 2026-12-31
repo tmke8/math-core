@@ -26,6 +26,31 @@ pub struct EnrichParseResult<'arena> {
     replaced_with: Option<Vec<&'arena Node<'arena>>>,
 }
 
+/// Opening brackets without a closing one.
+///
+/// Such a bracket is found by reading to the end of the input. It is then an atom, and everything
+/// after it is read again. Without this record, every one of them would double the work.
+#[derive(Default)]
+struct Unclosed {
+    /// Where they are, by the length of the input from there on.
+    known: Vec<bool>,
+    /// How many opening brackets are being read.
+    reading: usize,
+    /// The end was reached inside a bracket: the brackets around it have no closing one either,
+    /// so reading them stops here.
+    stop: bool,
+}
+
+impl Unclosed {
+    fn insert(&mut self, rest: usize) {
+        if self.known.len() <= rest {
+            self.known.resize(rest + 1, false);
+        }
+        self.known[rest] = true;
+        self.stop = self.reading > 0;
+    }
+}
+
 /// Convenience function to enrich and pass into a row.
 pub fn enrich_to_node<'arena>(
     arena: &'arena Arena,
@@ -57,9 +82,11 @@ pub fn enrich<'arena>(
     arena: &'arena Arena,
     input: &'_ [&'arena Node<'arena>],
 ) -> Vec<&'arena Node<'arena>> {
-    let mut lhs: EnrichParseResult<'arena> = enrich_formula(arena, input, 0);
+    let mut unclosed = Unclosed::default();
+    let mut lhs: EnrichParseResult<'arena> = enrich_formula(arena, input, 0, &mut unclosed);
     while lhs.consumed < input.len() {
-        let rhs: EnrichParseResult = enrich_formula(arena, &input[lhs.consumed..], 0);
+        let rhs: EnrichParseResult =
+            enrich_formula(arena, &input[lhs.consumed..], 0, &mut unclosed);
         if rhs.consumed == 0 {
             // Failed to parse. Just add it to the end and keep going.
             if let Some(lhs_replaced_with) = lhs.replaced_with.as_mut() {
@@ -95,6 +122,7 @@ fn enrich_formula<'tmp, 'arena>(
     arena: &'arena Arena,
     input: &'tmp [&'arena Node<'arena>],
     min_bp: u8,
+    unclosed: &mut Unclosed,
 ) -> EnrichParseResult<'arena> {
     let mut lhs: EnrichParseResult<'arena> = {
         let mut lhs = EnrichParseResult {
@@ -109,11 +137,16 @@ fn enrich_formula<'tmp, 'arena>(
         if lhs.consumed >= input.len() {
             return lhs;
         }
-        let new_lhs = if let Some(lhs_bracketed) = enrich_bracketed(arena, &input[lhs.consumed..]) {
+        let bracketed = enrich_bracketed(arena, &input[lhs.consumed..], unclosed);
+        if unclosed.stop {
+            return lhs;
+        }
+        let new_lhs = if let Some(lhs_bracketed) = bracketed {
             lhs_bracketed
-        } else if let Some(lhs_prefix) = enrich_prefix(arena, &input[lhs.consumed..]) {
+        } else if let Some(lhs_prefix) = enrich_prefix(arena, &input[lhs.consumed..], unclosed) {
             lhs_prefix
-        } else if let Some(lhs_fn) = enrich_pseudo_operator(arena, &input[lhs.consumed..]) {
+        } else if let Some(lhs_fn) = enrich_pseudo_operator(arena, &input[lhs.consumed..], unclosed)
+        {
             lhs_fn
         } else if infix_binding_power(input[lhs.consumed]).is_some() {
             // Bust out if this is an infix operator.
@@ -144,7 +177,9 @@ fn enrich_formula<'tmp, 'arena>(
         lhs.consumed += new_lhs.consumed;
         lhs
     };
-    while let Some([op, ..]) = input.get(lhs.consumed..) {
+    while !unclosed.stop
+        && let Some([op, ..]) = input.get(lhs.consumed..)
+    {
         // include spaces in the RHS without affecting precedence
         if let Node::Space(..) = op {
             // lhs.replaced_with is definitely None at this point
@@ -175,7 +210,7 @@ fn enrich_formula<'tmp, 'arena>(
                 (bp_r, false)
             };
             let rhs: EnrichParseResult<'arena> =
-                enrich_formula(arena, &input[lhs.consumed..], bp_r);
+                enrich_formula(arena, &input[lhs.consumed..], bp_r, unclosed);
             if lhs.replaced_with.is_some() || rhs.replaced_with.is_some() {
                 let mut lhs_replaced_with = lhs
                     .replaced_with
@@ -205,6 +240,7 @@ fn enrich_formula<'tmp, 'arena>(
 fn enrich_bracketed<'tmp, 'arena>(
     arena: &'arena Arena,
     input: &'tmp [&'arena Node<'arena>],
+    unclosed: &mut Unclosed,
 ) -> Option<EnrichParseResult<'arena>> {
     if input.is_empty() {
         return None;
@@ -213,6 +249,9 @@ fn enrich_bracketed<'tmp, 'arena>(
         Node::Operator { roles, .. } if roles.contains(OpRoles::ROLE_OPEN) => input[0],
         _ => return None,
     };
+    if unclosed.known.get(input.len()) == Some(&true) {
+        return None;
+    }
     let mut lhs: EnrichParseResult<'arena> = EnrichParseResult {
         consumed: 0,
         replaced_with: None,
@@ -222,8 +261,15 @@ fn enrich_bracketed<'tmp, 'arena>(
     // operator when it's unmatched.
     //
     // So, if we set min_bp to 1, enrich_formula will return control back to us if it finds one.
-    let rhs: EnrichParseResult<'arena> = enrich_formula(arena, &input[lhs.consumed..], 1);
-    let close = match operator(input.get(lhs.consumed + rhs.consumed)?)? {
+    unclosed.reading += 1;
+    let rhs: EnrichParseResult<'arena> = enrich_formula(arena, &input[lhs.consumed..], 1, unclosed);
+    unclosed.reading -= 1;
+    let next = input.get(lhs.consumed + rhs.consumed);
+    if unclosed.stop || next.is_none() {
+        unclosed.insert(input.len());
+        return None;
+    }
+    let close = match operator(next?)? {
         Node::Operator { roles, .. } if roles.contains(OpRoles::ROLE_CLOSE) => {
             input[lhs.consumed + rhs.consumed]
         }
@@ -250,6 +296,7 @@ fn enrich_bracketed<'tmp, 'arena>(
 fn enrich_prefix<'tmp, 'arena>(
     arena: &'arena Arena,
     input: &'tmp [&'arena Node<'arena>],
+    unclosed: &mut Unclosed,
 ) -> Option<EnrichParseResult<'arena>> {
     if input.is_empty() {
         return None;
@@ -260,7 +307,8 @@ fn enrich_prefix<'tmp, 'arena>(
     };
     let ((), bp_r) = prefix_binding_power(input.get(lhs.consumed)?)?;
     lhs.consumed += 1;
-    let rhs: EnrichParseResult<'arena> = enrich_formula(arena, &input[lhs.consumed..], bp_r);
+    let rhs: EnrichParseResult<'arena> =
+        enrich_formula(arena, &input[lhs.consumed..], bp_r, unclosed);
     if let Some(rhs_replaced_with) = rhs.replaced_with {
         // lhs.replaced_with is definitely None
         lhs.replaced_with = Some(
@@ -278,6 +326,7 @@ fn enrich_prefix<'tmp, 'arena>(
 fn enrich_pseudo_operator<'tmp, 'arena>(
     arena: &'arena Arena,
     input: &'tmp [&'arena Node<'arena>],
+    unclosed: &mut Unclosed,
 ) -> Option<EnrichParseResult<'arena>> {
     if let (
         identifier,
@@ -299,6 +348,7 @@ fn enrich_pseudo_operator<'tmp, 'arena>(
             arena,
             &input[lhs.consumed..],
             PREFIX_BINDING_POWER_PSEUDO_OPERATOR.1,
+            unclosed,
         );
         let nodes = match rhs.replaced_with {
             Some(nodes) => nodes,
