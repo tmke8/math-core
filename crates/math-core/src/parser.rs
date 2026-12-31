@@ -2980,10 +2980,15 @@ impl<'state, 'arena> Parser<'state, 'arena> {
             // parsed is discarded.
             return Ok(());
         };
-        if !self
-            .tokens
-            .define(name, num_args, &body, first_class, replace, false)
-        {
+        if !self.tokens.define(
+            name,
+            num_args,
+            &body,
+            first_class,
+            replace,
+            false,
+            name_tokspan.span(),
+        )? {
             // The name came from an unresolved command, so it cannot be in the store already:
             // the names which are defined are resolved when they are read, and the buffered
             // tokens are re-resolved whenever something is defined.
@@ -3009,7 +3014,7 @@ impl<'state, 'arena> Parser<'state, 'arena> {
     /// outlives the snippet, and whatever it refers to in the local store is copied there
     /// along with it.
     fn def_command(&mut self, is_global: bool) -> ParseResult<()> {
-        let name = self.tokens.read_definition_name(self.arena)?;
+        let (name, name_span) = self.tokens.read_definition_name(self.arena)?;
 
         // Whitespace between the name and the parameter text is skipped.
         // Buf after this point, whitespace is significant. (It can also be used as delimiter).
@@ -3061,9 +3066,16 @@ impl<'state, 'arena> Parser<'state, 'arena> {
         let (body, first_class) = self.tokens.map_recorded_tokens(body_tokspans, num_args)?;
 
         // `\def` never complains about an existing meaning, so it always replaces; `define`
-        // then returns `true` unconditionally.
-        self.tokens
-            .define(name, num_args, &body, first_class, true, is_global);
+        // then never returns `false`.
+        self.tokens.define(
+            name,
+            num_args,
+            &body,
+            first_class,
+            true,
+            is_global,
+            name_span,
+        )?;
         Ok(())
     }
 
@@ -3109,7 +3121,7 @@ impl<'state, 'arena> Parser<'state, 'arena> {
     /// With `global`, the definition goes into the store which outlives the snippet, and
     /// whatever it refers to in the local store is copied there along with it.
     fn let_command(&mut self, is_global: bool) -> ParseResult<()> {
-        let name = self.tokens.read_definition_name(self.arena)?;
+        let (name, name_span) = self.tokens.read_definition_name(self.arena)?;
 
         // The `=` between the two names is optional. We compare instead of matching, because
         // `peek` doesn't unwrap `Token::MathOrTextMode`, which is how `=` arrives from the
@@ -3143,9 +3155,9 @@ impl<'state, 'arena> Parser<'state, 'arena> {
         let first_class = token.class();
         let body = [RecordedToken::Token(token)];
         // `\let` never complains about an existing meaning, so it always replaces; `define`
-        // then returns `true` unconditionally.
+        // then never returns `false`.
         self.tokens
-            .define(name, 0, &body, first_class, true, is_global);
+            .define(name, 0, &body, first_class, true, is_global, name_span)?;
         Ok(())
     }
 

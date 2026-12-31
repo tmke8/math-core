@@ -1327,25 +1327,109 @@ fn test_let_with_ignore_unknown_commands() {
     );
 }
 
-#[test]
-fn test_token_queue_limit() {
+/// Assert that converting `latex` hits one of the limits which cannot be configured.
+#[track_caller]
+fn assert_hard_limit_exceeded(latex: &str) {
     let converter = LatexToMathML::new(MathCoreConfig::default(), vec![]).unwrap();
-
-    // Classic billion-laughs chain passing doubled arguments forward: only 17 expansions
-    // (well under MaxExpansions(1000)), yet the queued token buffer doubles every step
-    // (2^17 = 131,072 tokens > MAX_QUEUED_TOKENS).
-    let mut bomb = String::new();
-    for i in 0..17u8 {
-        let cur = (b'a' + i) as char;
-        let next = (b'a' + i + 1) as char;
-        bomb.push_str(&format!(r"\def\{cur}#1{{\{next}{{#1#1}}}}"));
-    }
-    bomb.push_str(r"\def\r#1{#1}\a{x}");
     let err = converter
-        .convert_with_local_state(&bomb, MathDisplay::Inline)
-        .expect_err("expected token queue limit error");
+        .convert_with_local_state(latex, MathDisplay::Inline)
+        .expect_err("expected the hard limit to be exceeded");
     assert!(
         err.to_string().contains("Hard limit exceeded"),
-        "unexpected error for billion-laughs macro: {err}"
+        "unexpected error: {err}"
+    );
+}
+
+#[track_caller]
+fn assert_converts(latex: &str) {
+    let converter = LatexToMathML::new(MathCoreConfig::default(), vec![]).unwrap();
+    if let Err(err) = converter.convert_with_local_state(latex, MathDisplay::Inline) {
+        panic!("unexpected error: {err}");
+    }
+}
+
+/// A chain of macros which passes on its argument twice at every step, so that `\a{x}` expands
+/// to `y` followed by 2^`steps` copies of `x`.
+fn doubling_chain(steps: u8) -> String {
+    let mut latex = String::new();
+    for i in 0..steps {
+        let cur = (b'a' + i) as char;
+        let next = (b'a' + i + 1) as char;
+        latex.push_str(&format!(r"\def\{cur}#1{{\{next}{{#1#1}}}}"));
+    }
+    let last = (b'a' + steps) as char;
+    latex.push_str(&format!(r"\def\{last}#1{{y#1}}"));
+    latex
+}
+
+#[test]
+fn test_expansion_token_limit_doubling() {
+    // The classic "billion laughs": only 18 expansions, far fewer than `MaxExpansions` allows,
+    // but the number of tokens doubles with every one of them.
+    assert_hard_limit_exceeded(&format!(r"{}\a{{x}}", doubling_chain(17)));
+}
+
+#[test]
+fn test_expansion_token_limit_is_cumulative() {
+    // A single use of `\z` queues about 9000 tokens, all of which are gone by the time the next
+    // one is expanded, so the queue itself never gets long.
+    let def = format!(
+        r"\def\y#1{{{}}}\def\z{{\y{{{}}}}}",
+        "#1".repeat(8),
+        "x".repeat(1000)
+    );
+    assert_converts(&format!(r"{def}{}", r"\z".repeat(5)));
+    assert_hard_limit_exceeded(&format!(r"{def}{}", r"\z".repeat(10)));
+}
+
+#[test]
+fn test_expansion_token_limit_is_exact() {
+    // The limit is on what the body and the argument add up to, no matter which comes first.
+    const LIMIT: usize = 65_536;
+    const BODY: usize = 40_000;
+    let body = "x".repeat(BODY);
+    let fits = "y".repeat(LIMIT - BODY);
+    let too_long = "y".repeat(LIMIT - BODY + 1);
+    for def in [
+        format!(r"\def\a#1{{{body}#1}}"),
+        format!(r"\def\a#1{{#1{body}}}"),
+    ] {
+        assert_converts(&format!(r"{def}\a{{{fits}}}"));
+        assert_hard_limit_exceeded(&format!(r"{def}\a{{{too_long}}}"));
+    }
+}
+
+#[test]
+fn test_rescanned_token_limit() {
+    // Every definition goes through all the tokens which are queued behind it, so a queue full
+    // of definitions takes quadratic time.
+    let chain = doubling_chain(12);
+    assert_hard_limit_exceeded(&format!(r"\let\z y{chain}\a{{\let\z x}}"));
+    // The number of tokens is not the problem.
+    assert_converts(&format!(r"\let\z y{chain}\a{{xyz}}"));
+}
+
+#[test]
+fn test_many_definitions() {
+    // Outside of an expansion, there is almost nothing in the queue to go through.
+    assert_converts(&r"\def\z{x}\z".repeat(900));
+    assert_converts(&r"\let\z x\z".repeat(900));
+}
+
+#[test]
+fn test_redefinition_within_argument() {
+    // All the tokens of the argument are already queued when the definitions in it are
+    // processed, but they still have to affect the rest of the argument.
+    let converter = LatexToMathML::new(MathCoreConfig::default(), vec![]).unwrap();
+    let mathml = converter
+        .convert_with_local_state(
+            r"\let\q z\def\a#1{y#1}\a{\def\q{1}\q\def\q{2}\q}",
+            MathDisplay::Inline,
+        )
+        .unwrap()
+        .mathml;
+    assert!(
+        mathml.contains("<mi>y</mi><mn>1</mn><mn>2</mn>"),
+        "unexpected output: {mathml}"
     );
 }

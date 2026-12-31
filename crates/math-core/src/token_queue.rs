@@ -42,7 +42,27 @@ pub(super) struct TokenQueue<'state, 'arena> {
     cmd_names: StringPool,
     lexer_is_eoi: bool,
     next_non_whitespace: usize,
+    /// How many more tokens expansions may queue; see [`MAX_EXPANSION_TOKENS`].
+    expansion_tokens_left: usize,
+    /// How many more buffered tokens definitions may look at; see [`MAX_RESCANNED_TOKENS`].
+    rescanned_tokens_left: usize,
 }
+
+/// The number of tokens which all the expansions in one snippet may queue in total.
+///
+/// [`MaxExpansions`](crate::MaxExpansions) only limits how often something is expanded, but not
+/// how much comes out of it: a macro which duplicates its argument doubles the number of tokens
+/// with every expansion ("billion laughs"), and a macro with a long expansion can be used many
+/// times. This is a limit on the total rather than on the length of the queue, because the parser
+/// may well empty the queue between two expansions.
+const MAX_EXPANSION_TOKENS: usize = 65_536;
+
+/// The number of buffered tokens which all the definitions in one snippet may look at in total.
+///
+/// Every definition goes through the whole queue to update the tokens which refer to the command
+/// being defined. The queue is usually very short, but the expansion of a macro may fill it with
+/// definitions, and going through it for each one of them takes quadratic time.
+const MAX_RESCANNED_TOKENS: usize = 64 * MAX_EXPANSION_TOKENS;
 
 /// A token in the queue, together with the name of the command it came from.
 ///
@@ -192,6 +212,8 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
             cmd_names: StringPool::default(),
             lexer_is_eoi: false,
             next_non_whitespace: 0,
+            expansion_tokens_left: MAX_EXPANSION_TOKENS,
+            rescanned_tokens_left: MAX_RESCANNED_TOKENS,
         };
         // Ensure that we have at least one non-whitespace token in the buffer for peeking.
         let idx = tm.load_token_skip_whitespace()?;
@@ -571,13 +593,20 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
             self.queue_empty_body(span);
             return Ok(());
         }
-        check_queue_capacity(self.queue.len(), tokens.len(), span)?;
-        self.queue.reserve(tokens.len());
+        let expanded_len = tokens
+            .iter()
+            .map(|tok| match *tok {
+                Token::CustomCmdArg(arg_num) => queued_arg_len(args.get(arg_num)),
+                _ => 1,
+            })
+            .sum();
+        charge(&mut self.expansion_tokens_left, expanded_len, span)?;
+        self.queue.reserve(expanded_len);
         // Queue the token stream in the front in reverse order.
         for tok in tokens.iter().rev() {
             match *tok {
                 Token::CustomCmdArg(arg_num) => {
-                    push_arg_front(&mut self.queue, args.get(arg_num), span)?;
+                    push_arg_front(&mut self.queue, args.get(arg_num), span);
                 }
                 tok => self.queue.push_front(tok.into()),
             }
@@ -595,7 +624,6 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
     ///
     /// Returns `Ok(false)` if the range doesn't name a body in that store, which can only happen
     /// if something has gone wrong.
-    #[must_use]
     pub(super) fn queue_stored_body_substituting(
         &mut self,
         source: CmdSource,
@@ -611,13 +639,22 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
             self.queue_empty_body(span);
             return Ok(true);
         }
-        check_queue_capacity(self.queue.len(), body.len(), span)?;
-        self.queue.reserve(body.len());
+        let expanded_len = body
+            .iter()
+            .map(|recorded| match recorded {
+                RecordedToken::Token(Token::CustomCmdArg(arg_num)) => {
+                    queued_arg_len(args.get(*arg_num))
+                }
+                _ => 1,
+            })
+            .sum();
+        charge(&mut self.expansion_tokens_left, expanded_len, span)?;
+        self.queue.reserve(expanded_len);
         // Queue the token stream in the front in reverse order.
         for recorded in body.iter().rev() {
             match recorded {
                 RecordedToken::Token(Token::CustomCmdArg(arg_num)) => {
-                    push_arg_front(&mut self.queue, args.get(*arg_num), span)?;
+                    push_arg_front(&mut self.queue, args.get(*arg_num), span);
                 }
                 RecordedToken::Token(tok) => self.queue.push_front((*tok).into()),
                 // A command which the body only refers to by name gets its meaning here, so a
@@ -659,7 +696,10 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
         arg: &[QueuedTok<'arena>],
         span: Span,
     ) -> Result<(), Box<LatexError>> {
-        push_arg_front(&mut self.queue, arg, span)?;
+        let expanded_len = queued_arg_len(arg);
+        charge(&mut self.expansion_tokens_left, expanded_len, span)?;
+        self.queue.reserve(expanded_len);
+        push_arg_front(&mut self.queue, arg, span);
         self.update_next_non_whitespace();
         Ok(())
     }
@@ -683,8 +723,12 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
     ///
     /// The definition either goes into the store which outlives this snippet, or into the one
     /// which doesn't: `global` says that this particular definition was made global with
-    /// `\global`, and [`ParserConfig::global_group`] says that all of them are. Returns `false`
-    /// if `replace` is not set and the name is already taken.
+    /// `\global`, and [`ParserConfig::global_group`] says that all of them are. Returns
+    /// `Ok(false)` if `replace` is not set and the name is already taken.
+    ///
+    /// The `span` is what an error points at if the definitions in this snippet have had to go
+    /// through too many buffered tokens. In that case, nothing is defined.
+    #[expect(clippy::too_many_arguments)]
     pub(super) fn define(
         &mut self,
         name: &str,
@@ -693,7 +737,9 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
         first_class: Option<Class>,
         replace: bool,
         is_global: bool,
-    ) -> bool {
+        span: Span,
+    ) -> Result<bool, Box<LatexError>> {
+        charge(&mut self.rescanned_tokens_left, self.queue.len(), span)?;
         let is_global = is_global || self.stores.parser_cfg.global_group;
         let source = if is_global {
             CmdSource::Document
@@ -709,7 +755,7 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
             if replace {
                 document.insert_or_replace_and_copy_local(local, name, num_args, body, first_class);
             } else if !document.insert_and_copy_local(local, name, num_args, body, first_class) {
-                return false;
+                return Ok(false);
             }
             // A global definition takes effect right away, as it does in TeX, so a local
             // definition of the same name must not go on shadowing it.
@@ -719,7 +765,7 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
                 .local_cmds
                 .insert_or_replace(name, num_args, body, first_class);
         } else if !stores.local_cmds.insert(name, num_args, body, first_class) {
-            return false;
+            return Ok(false);
         }
         let store = match source {
             CmdSource::Document => &self.stores.global_state.custom_cmds,
@@ -736,7 +782,7 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
             // "unknown command" for the command we have just defined.
             self.resolve_buffered_unknown_commands();
         }
-        true
+        Ok(true)
     }
 
     /// Update buffered tokens for a command which has just been redefined.
@@ -798,28 +844,27 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
         }
     }
 
-    /// Read a command name for a definition, e.g. `\a` in `\def\a#1{...}`.
+    /// Read a command name for a definition, e.g. `\a` in `\def\a#1{...}`, along with its span.
     ///
     /// Unresolved commands must not be rejected here and we need to look at
     /// [`crate::token_queue::QueuedTok`] to get the command name of any token we might read.
     pub(super) fn read_definition_name(
         &mut self,
         arena: &'arena Arena,
-    ) -> Result<&'arena str, Box<LatexError>> {
+    ) -> Result<(&'arena str, Span), Box<LatexError>> {
         let name_tokspan = self.next_allowing_unresolved_command()?;
-        match *name_tokspan.token() {
+        let span = name_tokspan.span();
+        let name = match *name_tokspan.token() {
             Token::UnresolvedCommand(name) => {
                 // The name lives in a string pool which doesn't outlive this snippet, so we
                 // have to copy it out.
-                Ok(arena.alloc_str(self.cmd_names.get(name)))
+                arena.alloc_str(self.cmd_names.get(name))
             }
             _ => name_tokspan.name().ok_or_else(|| {
-                Box::new(LatexError(
-                    name_tokspan.span().into(),
-                    LatexErrKind::ExpectedCommandName,
-                ))
-            }),
-        }
+                Box::new(LatexError(span.into(), LatexErrKind::ExpectedCommandName))
+            })?,
+        };
+        Ok((name, span))
     }
 
     /// Map the tokens of a macro body to the form they are recorded in.
@@ -960,21 +1005,24 @@ impl<'state, 'arena> TokenQueue<'state, 'arena> {
     }
 }
 
-/// Upper bound on tokens buffered in [`TokenQueue::queue`] during macro expansion.
-///
-/// Prevents exponential blowup ("billion laughs") when macros duplicate their arguments or expand
-/// to multiple copies of other macros without hitting `MaxExpansions`.
-const MAX_QUEUED_TOKENS: usize = 65_536;
-
+/// Take `amount` out of one of the budgets of the [`TokenQueue`], or fail if there isn't enough left.
 #[inline]
-fn check_queue_capacity(current: usize, adding: usize, span: Span) -> Result<(), Box<LatexError>> {
-    if current.saturating_add(adding) > MAX_QUEUED_TOKENS {
+fn charge(budget: &mut usize, amount: usize, span: Span) -> Result<(), Box<LatexError>> {
+    let Some(left) = budget.checked_sub(amount) else {
         return Err(Box::new(LatexError(
             span.into(),
             LatexErrKind::HardLimitExceeded,
         )));
-    }
+    };
+    *budget = left;
     Ok(())
+}
+
+/// The number of tokens which [`push_arg_front`] queues for the given argument.
+#[inline]
+fn queued_arg_len(arg: &[QueuedTok<'_>]) -> usize {
+    // An empty argument is queued as `{}`.
+    if arg.is_empty() { 2 } else { arg.len() }
 }
 
 /// Queue the tokens of one argument of a custom command in the front of the buffer.
@@ -984,9 +1032,8 @@ fn check_queue_capacity(current: usize, adding: usize, span: Span) -> Result<(),
 /// which need an argument, which would then take whatever comes next instead. The `span` is
 /// only used for the braces of that empty group.
 ///
-/// The space for the tokens is reserved here rather than in the caller, because an argument
-/// stands for a single token in the body it is substituted into: a caller which reserved room
-/// for the body would be short by as much as the arguments bring along.
+/// The caller is expected to have reserved the space for the tokens, and to have made sure that
+/// there may be this many of them; see [`queued_arg_len`].
 ///
 /// This is a free function rather than a method so that it can be called while the body being
 /// queued borrows another field of the queue.
@@ -994,20 +1041,15 @@ fn push_arg_front<'arena>(
     queue: &mut VecDeque<QueuedTok<'arena>>,
     arg: &[QueuedTok<'arena>],
     span: Span,
-) -> Result<(), Box<LatexError>> {
+) {
     if arg.is_empty() {
-        check_queue_capacity(queue.len(), 2, span)?;
-        queue.reserve(2);
         queue.push_front(TokSpan::new(Token::GroupEnd, span).into());
         queue.push_front(TokSpan::new(Token::GroupBegin, span).into());
     } else {
-        check_queue_capacity(queue.len(), arg.len(), span)?;
-        queue.reserve(arg.len());
         for queued in arg.iter().rev() {
             queue.push_front(*queued);
         }
     }
-    Ok(())
 }
 
 fn is_not_whitespace(idx: usize, tok: &Token) -> Option<usize> {
