@@ -295,6 +295,15 @@ impl<'state, 'arena> Parser<'state, 'arena> {
         self.tokens.next()
     }
 
+    /// Consume the `*` of a command with a starred variant, if it comes next.
+    fn next_star(&mut self) -> ParseResult<bool> {
+        let is_star = matches!(self.tokens.peek().token(), Token::MathOrTextMode(_, '*'));
+        if is_star {
+            self.next_token()?;
+        }
+        Ok(is_star)
+    }
+
     #[inline]
     pub(crate) fn parse(&mut self) -> ParseResult<Vec<&'arena Node<'arena>>> {
         self.parse_sequence(SequenceEnd::EndToken(EndToken::Eoi), Class::Open, true)
@@ -710,7 +719,8 @@ impl<'state, 'arena> Parser<'state, 'arena> {
                 }
                 Ok(())
             }
-            Token::Tag { parenthesized } => {
+            Token::Tag => {
+                let parenthesized = !self.next_star()?;
                 // The argument of `\tag` is in text mode. For now, we only keep the text
                 // itself and discard all style information.
                 let snippets = self.extract_text(None, None, true)?;
@@ -1550,7 +1560,7 @@ impl<'state, 'arena> Parser<'state, 'arena> {
             }
             Token::TransformSwitch(_)
             | Token::NoNumber
-            | Token::Tag { .. }
+            | Token::Tag
             | Token::Label
             | Token::NewCommand(_)
             | Token::Let
@@ -1826,6 +1836,7 @@ impl<'state, 'arena> Parser<'state, 'arena> {
             }
             Token::OperatorName { with_limits } => {
                 class = Class::Operator;
+                let with_limits = with_limits || self.next_star()?;
                 let snippets = self.extract_text(None, None, false)?;
                 let mut builder = self.buffer.get_builder();
                 for TextSnippet(_style, _size, _voffset, text, _href) in snippets {
