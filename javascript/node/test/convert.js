@@ -44,6 +44,23 @@ describe("Convert Tests", function () {
       );
     });
   });
+  describe("Nesting depth", function () {
+    const latex = "{".repeat(40) + "x" + "}".repeat(40);
+    it("should limit the nesting depth by default", function () {
+      const converter = new LatexToMathML({});
+      assert.throws(
+        () => converter.convert_with_local_state(latex, false),
+        LatexError,
+      );
+    });
+    it("should allow raising the limit", function () {
+      const converter = new LatexToMathML({ maxDepth: 100 });
+      assertIncludes(
+        converter.convert_with_local_state(latex, false),
+        "<mi>x</mi>",
+      );
+    });
+  });
   describe("Local equation numbering", function () {
     it("should convert equation with local numbering", function () {
       const converter = new LatexToMathML({

@@ -5,7 +5,7 @@ use pyo3::exceptions::PyException;
 use pyo3::types::{PyDict, PyList, PyString};
 use pyo3::{create_exception, prelude::*};
 
-use math_core::{CssClassNames, MathCoreConfig, MathDisplay, MaxExpansions, PrettyPrint};
+use math_core::{CssClassNames, MathCoreConfig, MathDisplay, MaxDepth, MaxExpansions, PrettyPrint};
 
 create_exception!(_math_core_rust, LatexError, PyException);
 create_exception!(_math_core_rust, LockError, PyException);
@@ -41,6 +41,7 @@ impl LatexToMathML {
         fancy_error=true,
         unicode_substitution="conventional",
         max_expansions=MaxExpansions::default().0,
+        max_depth=MaxDepth::default().0,
         id_prefix="",
         tags="ams"))]
     fn new(
@@ -55,6 +56,7 @@ impl LatexToMathML {
         fancy_error: bool,
         unicode_substitution: &str,
         max_expansions: u32,
+        max_depth: u32,
         id_prefix: &str,
         tags: &str,
     ) -> PyResult<Self> {
@@ -101,6 +103,7 @@ impl LatexToMathML {
             css_classes: CssClassNames::default(),
             indentation: math_core::Indentation::default(),
             max_expansions: MaxExpansions(max_expansions),
+            max_depth: MaxDepth(max_depth),
             id_prefix: String::from(id_prefix),
             tags,
         };

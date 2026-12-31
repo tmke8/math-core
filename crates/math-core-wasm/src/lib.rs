@@ -11,7 +11,7 @@ static ALLOCATOR: AssumeSingleThreaded<FreeListAllocator> =
 
 use js_sys::{Array, Map};
 use math_core::{
-    CssClassNames, LatexError as CoreLatexError, MathDisplay, MaxExpansions, PrettyPrint,
+    CssClassNames, LatexError as CoreLatexError, MathDisplay, MaxDepth, MaxExpansions, PrettyPrint,
 };
 use wasm_bindgen::prelude::*;
 
@@ -102,6 +102,7 @@ interface MathCoreOptions {
     globalGroup?: boolean;
     unicodeSubstitution?: "never" | "conventional";
     maxExpansions?: number;
+    maxDepth?: number;
     idPrefix?: string;
     tags?: "none" | "ams" | "all";
 }
@@ -155,6 +156,9 @@ extern "C" {
 
     #[wasm_bindgen(method, getter)]
     fn maxExpansions(this: &MathCoreOptions) -> Option<u32>;
+
+    #[wasm_bindgen(method, getter)]
+    fn maxDepth(this: &MathCoreOptions) -> Option<u32>;
 
     #[wasm_bindgen(method, getter)]
     fn idPrefix(this: &MathCoreOptions) -> Option<String>;
@@ -270,6 +274,9 @@ impl ParsedOptions {
             max_expansions: js_config
                 .maxExpansions()
                 .map_or_else(MaxExpansions::default, MaxExpansions),
+            max_depth: js_config
+                .maxDepth()
+                .map_or_else(MaxDepth::default, MaxDepth),
             id_prefix: id_prefix.unwrap_or_default(),
             tags,
         };
