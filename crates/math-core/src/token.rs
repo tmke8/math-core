@@ -37,11 +37,9 @@ pub enum Token {
     Shove(ColumnAlignment),
     /// `\nonumber`/`\notag`, suppresses numbering for the current equation.
     NoNumber,
-    /// `\tag`/`\tag*`, tag for the current equation.
-    /// `parenthesized` is `false` for the starred variant, which omits the parentheses.
-    Tag {
-        parenthesized: bool,
-    },
+    /// `\tag`, tag for the current equation. The parser looks for a `*` after it, which omits
+    /// the parentheses.
+    Tag,
     /// `\label`, label for the current equation.
     Label,
     /// `\eqref`, equation reference to a label.
@@ -172,8 +170,8 @@ pub enum Token {
     PseudoOperatorLimits(&'static str),
     /// A token for enclosing notations, e.g. `\cancel`, `\xcancel`.
     Enclose(Notation),
-    /// `\operatorname` and `\operatorname*`. The `bool` is `true` for `\operatorname*` and `false`
-    /// for `\operatorname`.
+    /// `\operatorname` and `\operatornamewithlimits`. The `bool` is `true` for the latter. The
+    /// parser looks for a `*` after `\operatorname`, which has the same effect.
     OperatorName {
         with_limits: bool,
     },
@@ -682,7 +680,7 @@ impl Token {
             | Overlay(_)
             | TransformSwitch(_)
             | NoNumber
-            | Tag { .. }
+            | Tag
             | CustomSpace(_)
             | KernOrSkip(_)
             | Limits(_)

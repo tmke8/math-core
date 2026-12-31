@@ -191,6 +191,7 @@ fn inline_equations() {
             "operator_name_with_displaylimits",
             r"\operatorname{max}\displaylimits_x^y",
         ),
+        ("star_after_command", r"\leq* x"),
         ("simple_binomial_coefficient", r"\binom12"),
         ("stretchy_parentheses", r"\left( x \right)"),
         ("stretchy_one-sided_parenthesis", r"\left( x \right."),

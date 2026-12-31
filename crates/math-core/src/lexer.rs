@@ -79,11 +79,6 @@ impl<'source> Lexer<'source> {
             self.read_char();
         }
 
-        // Commands may end with a "*".
-        if self.peek.1 == Some('*') {
-            self.read_char();
-        }
-
         if start == self.peek.0 {
             // Always read at least one character.
             self.read_char();
