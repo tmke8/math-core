@@ -1,7 +1,6 @@
 use insta::assert_snapshot;
 use math_core::{
-    Indentation, LatexToMathML, MathCoreConfig, MathDisplay, MaxDepth, PrettyPrint,
-    TaggingStrategy,
+    Indentation, LatexToMathML, MathCoreConfig, MathDisplay, MaxDepth, PrettyPrint, TaggingStrategy,
 };
 
 #[test]
@@ -254,8 +253,5 @@ fn test_max_depth_rejects_pathological_nesting() {
     let err = tight
         .convert_with_local_state(r"\frac{1}{\frac{1}{\frac{1}{2}}}", MathDisplay::Inline)
         .expect_err("expected custom max_depth error");
-    assert!(
-        err.to_string()
-            .contains("Nesting depth limit exceeded (8)")
-    );
+    assert!(err.to_string().contains("Nesting depth limit exceeded (8)"));
 }
