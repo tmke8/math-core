@@ -102,6 +102,7 @@ interface MathCoreOptions {
     globalGroup?: boolean;
     unicodeSubstitution?: "never" | "conventional";
     maxExpansions?: number;
+    maxDepth?: number;
     idPrefix?: string;
     tags?: "none" | "ams" | "all";
 }
@@ -155,6 +156,9 @@ extern "C" {
 
     #[wasm_bindgen(method, getter)]
     fn maxExpansions(this: &MathCoreOptions) -> Option<u32>;
+
+    #[wasm_bindgen(method, getter)]
+    fn maxDepth(this: &MathCoreOptions) -> Option<u32>;
 
     #[wasm_bindgen(method, getter)]
     fn idPrefix(this: &MathCoreOptions) -> Option<String>;
@@ -270,7 +274,9 @@ impl ParsedOptions {
             max_expansions: js_config
                 .maxExpansions()
                 .map_or_else(MaxExpansions::default, MaxExpansions),
-            max_depth: MaxDepth::default(),
+            max_depth: js_config
+                .maxDepth()
+                .map_or_else(MaxDepth::default, MaxDepth),
             id_prefix: id_prefix.unwrap_or_default(),
             tags,
         };

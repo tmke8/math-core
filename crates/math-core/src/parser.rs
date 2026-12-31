@@ -77,8 +77,9 @@ struct ParserState<'arena> {
     /// detecting that, we simply stop after a while, as LaTeX and KaTeX do. How long that
     /// takes is configurable; see [`crate::MaxExpansions`].
     expansions_left: u32,
-    recursion_depth: usize,
-    max_depth: u32,
+    /// How many more levels the parser may recurse before we give up, so that deeply nested
+    /// input can't overflow the call stack. The limit is configurable; see [`crate::MaxDepth`].
+    depth_left: u32,
 }
 
 /// Whether a display environment (see [`Env::is_display_env`]) may begin at the current
@@ -256,27 +257,31 @@ impl<'state, 'arena> Parser<'state, 'arena> {
                 display_env,
                 vertical_line_def: None,
                 expansions_left: parser_cfg.max_expansions.0,
-                recursion_depth: 0,
-                max_depth: parser_cfg.max_depth.0,
+                depth_left: parser_cfg.max_depth.0,
             },
         })
     }
 
+    /// Run `f` one recursion level deeper, and give up if that is deeper than allowed.
+    ///
+    /// Every function through which the parser recurses goes through this, so one level of
+    /// nesting in the input takes up more than one level here; see [`crate::MaxDepth`].
     #[inline]
     fn with_depth<T>(
         &mut self,
         span: Span,
         f: impl FnOnce(&mut Self) -> ParseResult<T>,
     ) -> ParseResult<T> {
-        if self.state.recursion_depth >= self.state.max_depth as usize {
+        let Some(left) = self.state.depth_left.checked_sub(1) else {
+            let max_depth = self.tokens.stores.parser_cfg.max_depth.0;
             return Err(Box::new(LatexError(
                 span.into(),
-                LatexErrKind::NestingDepthExceeded(self.state.max_depth),
+                LatexErrKind::NestingDepthExceeded(max_depth),
             )));
-        }
-        self.state.recursion_depth += 1;
+        };
+        self.state.depth_left = left;
         let res = f(self);
-        self.state.recursion_depth -= 1;
+        self.state.depth_left += 1;
         res
     }
 
@@ -786,18 +791,16 @@ impl<'state, 'arena> Parser<'state, 'arena> {
         parse_as: ParseAs,
         prev_class: Class,
     ) -> ParseResult<(Class, &'arena Node<'arena>)> {
-        let span = match &cur_tokloc {
-            Ok(t) => t.span(),
-            Err(_) => self.tokens.peek().span(),
-        };
-        self.with_depth(span, |this| {
+        // If there is no token to parse, then report why, even if we are at the depth limit.
+        let cur_tokloc = cur_tokloc?;
+        self.with_depth(cur_tokloc.span(), |this| {
             this.parse_token_inner(cur_tokloc, parse_as, prev_class)
         })
     }
 
     fn parse_token_inner(
         &mut self,
-        cur_tokloc: ParseResult<TokSpan>,
+        mut cur_tokloc: TokSpan,
         parse_as: ParseAs,
         prev_class: Class,
     ) -> ParseResult<(Class, &'arena Node<'arena>)> {
@@ -806,11 +809,10 @@ impl<'state, 'arena> Parser<'state, 'arena> {
         // to here is thus only valid for this token itself, or for the first token of its
         // expansion, which takes its place.
         let display_env = self.state.display_env.pass_start();
-        let mut cur_tokloc = cur_tokloc;
         loop {
             match self.parse_one_token(cur_tokloc, parse_as, prev_class, display_env)? {
                 Parsed::Node(class, node) => return Ok((class, node)),
-                Parsed::Expansion => cur_tokloc = self.next_token(),
+                Parsed::Expansion => cur_tokloc = self.next_token()?,
             }
         }
     }
@@ -830,12 +832,12 @@ impl<'state, 'arena> Parser<'state, 'arena> {
     /// Parse one token into a node, or into the first token of its expansion.
     fn parse_one_token(
         &mut self,
-        cur_tokloc: ParseResult<TokSpan>,
+        cur_tokloc: TokSpan,
         parse_as: ParseAs,
         prev_class: Class,
         display_env: DisplayEnvPermission,
     ) -> ParseResult<Parsed<'arena>> {
-        let (cur_token, span) = cur_tokloc?.into_parts();
+        let (cur_token, span) = cur_tokloc.into_parts();
         let mut class = Class::default();
         let node: Result<Node, LatexError> = match cur_token {
             Token::Digit(number) => 'digit: {

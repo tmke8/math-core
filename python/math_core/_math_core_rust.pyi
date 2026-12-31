@@ -16,6 +16,7 @@ class LatexToMathML:
         fancy_error: bool = True,
         unicode_substitution: Literal["never", "conventional"] = "conventional",
         max_expansions: int = 1000,
+        max_depth: int = 64,
         id_prefix: str = "",
         tags: Literal["none", "ams", "all"] = "ams",
     ) -> None:
@@ -79,6 +80,12 @@ class LatexToMathML:
             max_expansions: The number of custom command expansions allowed in one
                 snippet. This limit exists because a macro may expand to itself,
                 directly or indirectly, in which case the expansion would never end.
+
+            max_depth: How deeply the parser may recurse in one snippet. This limit
+                exists because deeply nested input would otherwise overflow the call
+                stack. One level of nesting in the input takes up two or three levels
+                of recursion, so the default allows for about 20 nested fractions.
+                Setting this too high can crash the process on deeply nested input.
 
             id_prefix: Added to the beginning of every ``id`` and anchor reference.
                 Use this to avoid conflicts when embedding the output.

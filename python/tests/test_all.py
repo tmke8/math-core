@@ -252,3 +252,14 @@ def test_convert_all_leaves_global_state_alone():
         r"\begin{align}z\end{align}", displaystyle=True
     )
     assert "(2)" in output
+
+
+def test_max_depth():
+    latex = "{" * 40 + "x" + "}" * 40
+    with raises(LatexError, match=r"Nesting depth limit exceeded \(64\)"):
+        _ = LatexToMathML(fancy_error=False).convert_with_local_state(
+            latex, displaystyle=False
+        )
+
+    converter = LatexToMathML(max_depth=100)
+    assert "<mi>x</mi>" in converter.convert_with_local_state(latex, displaystyle=False)

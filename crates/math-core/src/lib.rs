@@ -167,8 +167,14 @@ impl Default for MaxExpansions {
 /// Prevents deeply nested expressions (including through custom commands, `\sqrt[...]`,
 /// `\left...\right`, environments, or bounds) from overflowing the call stack.
 ///
+/// This counts the recursive calls of the parser, not the levels of nesting in the input. One level
+/// of nesting takes two or three such calls: two for `{...}` and `\left...\right`, for example, and
+/// three for `\frac{...}{...}`, `x^{...}` and environments. The default thus allows for about 20
+/// nested fractions.
+///
 /// The default is 64, which keeps recursive parsing safely within Rust's default 2 MiB test-thread
-/// stack even in unoptimized debug builds (where `parse_one_token` frames are large).
+/// stack even in unoptimized debug builds (where `parse_one_token` frames are large). If you raise
+/// the limit, make sure that the stack is large enough; overflowing it aborts the process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(transparent))]
 pub struct MaxDepth(pub u32);

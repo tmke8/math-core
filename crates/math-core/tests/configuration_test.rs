@@ -255,3 +255,24 @@ fn test_max_depth_rejects_pathological_nesting() {
         .expect_err("expected custom max_depth error");
     assert!(err.to_string().contains("Nesting depth limit exceeded (8)"));
 }
+
+#[test]
+fn test_max_depth_does_not_hide_other_errors() {
+    // The argument of `\sqrt` is one level too deep.
+    let converter = LatexToMathML::new(
+        MathCoreConfig {
+            max_depth: MaxDepth(2),
+            ..Default::default()
+        },
+        vec![],
+    )
+    .unwrap();
+    let convert = |latex| {
+        converter
+            .convert_with_local_state(latex, MathDisplay::Inline)
+            .unwrap_err()
+            .to_string()
+    };
+    assert!(convert(r"\sqrt x").contains("Nesting depth limit exceeded (2)"));
+    assert!(convert(r"\sqrt\asdf").contains(r"Unknown command"));
+}
