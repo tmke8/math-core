@@ -1326,3 +1326,26 @@ fn test_let_with_ignore_unknown_commands() {
             .is_err()
     );
 }
+
+#[test]
+fn test_token_queue_limit() {
+    let converter = LatexToMathML::new(MathCoreConfig::default(), vec![]).unwrap();
+
+    // Classic billion-laughs chain passing doubled arguments forward: only 17 expansions
+    // (well under MaxExpansions(1000)), yet the queued token buffer doubles every step
+    // (2^17 = 131,072 tokens > MAX_QUEUED_TOKENS).
+    let mut bomb = String::new();
+    for i in 0..17u8 {
+        let cur = (b'a' + i) as char;
+        let next = (b'a' + i + 1) as char;
+        bomb.push_str(&format!(r"\def\{cur}#1{{\{next}{{#1#1}}}}"));
+    }
+    bomb.push_str(r"\def\r#1{#1}\a{x}");
+    let err = converter
+        .convert_with_local_state(&bomb, MathDisplay::Inline)
+        .expect_err("expected token queue limit error");
+    assert!(
+        err.to_string().contains("Hard limit exceeded"),
+        "unexpected error for billion-laughs macro: {err}"
+    );
+}
