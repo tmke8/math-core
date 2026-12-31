@@ -21,6 +21,21 @@ use mathml_renderer::attribute::{LetterAttr, MathSpacing, OpAttrs, OpRoles, RowA
 use mathml_renderer::length::Length;
 use mathml_renderer::symbol::FUNCTION_APPLICATION;
 
+/// How deeply prefix operators, function names and brackets can be nested within one row.
+///
+/// Input without any nesting for the parser can still be nested here: every `\nabla` in
+/// `\nabla\nabla\nabla x` applies to all that follows it. Beyond this depth, prefix operators and
+/// opening brackets are treated like ordinary symbols, and function names as having no argument, so
+/// that long input can't overflow the call stack.
+const MAX_DEPTH: u32 = 64;
+
+/// How many levels of [`MAX_DEPTH`] a function name takes up.
+///
+/// Unlike prefix operators and brackets, function names lead to nested nodes, and rendering those is
+/// recursive as well. Rows can also be nested in each other, up to [`crate::MaxDepth`], in which
+/// case the depths of all of them add up. So function names have to be limited more strictly.
+const FUNCTION_DEPTH: u32 = 8;
+
 pub struct EnrichParseResult<'arena> {
     consumed: usize,
     replaced_with: Option<Vec<&'arena Node<'arena>>>,
@@ -83,10 +98,10 @@ pub fn enrich<'arena>(
     input: &'_ [&'arena Node<'arena>],
 ) -> Vec<&'arena Node<'arena>> {
     let mut unclosed = Unclosed::default();
-    let mut lhs: EnrichParseResult<'arena> = enrich_formula(arena, input, 0, &mut unclosed);
+    let mut lhs: EnrichParseResult<'arena> = enrich_formula(arena, input, 0, 0, &mut unclosed);
     while lhs.consumed < input.len() {
         let rhs: EnrichParseResult =
-            enrich_formula(arena, &input[lhs.consumed..], 0, &mut unclosed);
+            enrich_formula(arena, &input[lhs.consumed..], 0, 0, &mut unclosed);
         if rhs.consumed == 0 {
             // Failed to parse. Just add it to the end and keep going.
             if let Some(lhs_replaced_with) = lhs.replaced_with.as_mut() {
@@ -118,10 +133,15 @@ pub fn enrich<'arena>(
 /// Enriches a single formula.
 ///
 /// Returns early if it reaches an operator that binds tighter than `min_bp`.
+///
+/// `depth` counts the prefix operators, function names and brackets that the formula is inside of;
+/// see [`MAX_DEPTH`]. Infix operators don't count, because each one nested in another
+/// binds tighter, and there are only a few binding powers.
 fn enrich_formula<'tmp, 'arena>(
     arena: &'arena Arena,
     input: &'tmp [&'arena Node<'arena>],
     min_bp: u8,
+    depth: u32,
     unclosed: &mut Unclosed,
 ) -> EnrichParseResult<'arena> {
     let mut lhs: EnrichParseResult<'arena> = {
@@ -137,15 +157,18 @@ fn enrich_formula<'tmp, 'arena>(
         if lhs.consumed >= input.len() {
             return lhs;
         }
-        let bracketed = enrich_bracketed(arena, &input[lhs.consumed..], unclosed);
+        let bracketed = enrich_bracketed(arena, &input[lhs.consumed..], depth, unclosed);
         if unclosed.stop {
             return lhs;
         }
         let new_lhs = if let Some(lhs_bracketed) = bracketed {
             lhs_bracketed
-        } else if let Some(lhs_prefix) = enrich_prefix(arena, &input[lhs.consumed..], unclosed) {
+        } else if let Some(lhs_prefix) =
+            enrich_prefix(arena, &input[lhs.consumed..], depth, unclosed)
+        {
             lhs_prefix
-        } else if let Some(lhs_fn) = enrich_pseudo_operator(arena, &input[lhs.consumed..], unclosed)
+        } else if let Some(lhs_fn) =
+            enrich_pseudo_operator(arena, &input[lhs.consumed..], depth, unclosed)
         {
             lhs_fn
         } else if infix_binding_power(input[lhs.consumed]).is_some() {
@@ -210,7 +233,7 @@ fn enrich_formula<'tmp, 'arena>(
                 (bp_r, false)
             };
             let rhs: EnrichParseResult<'arena> =
-                enrich_formula(arena, &input[lhs.consumed..], bp_r, unclosed);
+                enrich_formula(arena, &input[lhs.consumed..], bp_r, depth, unclosed);
             if lhs.replaced_with.is_some() || rhs.replaced_with.is_some() {
                 let mut lhs_replaced_with = lhs
                     .replaced_with
@@ -240,9 +263,10 @@ fn enrich_formula<'tmp, 'arena>(
 fn enrich_bracketed<'tmp, 'arena>(
     arena: &'arena Arena,
     input: &'tmp [&'arena Node<'arena>],
+    depth: u32,
     unclosed: &mut Unclosed,
 ) -> Option<EnrichParseResult<'arena>> {
-    if input.is_empty() {
+    if input.is_empty() || depth >= MAX_DEPTH {
         return None;
     }
     let open = match operator(input.first()?)? {
@@ -262,7 +286,8 @@ fn enrich_bracketed<'tmp, 'arena>(
     //
     // So, if we set min_bp to 1, enrich_formula will return control back to us if it finds one.
     unclosed.reading += 1;
-    let rhs: EnrichParseResult<'arena> = enrich_formula(arena, &input[lhs.consumed..], 1, unclosed);
+    let rhs: EnrichParseResult<'arena> =
+        enrich_formula(arena, &input[lhs.consumed..], 1, depth + 1, unclosed);
     unclosed.reading -= 1;
     let next = input.get(lhs.consumed + rhs.consumed);
     if unclosed.stop || next.is_none() {
@@ -296,9 +321,10 @@ fn enrich_bracketed<'tmp, 'arena>(
 fn enrich_prefix<'tmp, 'arena>(
     arena: &'arena Arena,
     input: &'tmp [&'arena Node<'arena>],
+    depth: u32,
     unclosed: &mut Unclosed,
 ) -> Option<EnrichParseResult<'arena>> {
-    if input.is_empty() {
+    if input.is_empty() || depth >= MAX_DEPTH {
         return None;
     }
     let mut lhs: EnrichParseResult<'arena> = EnrichParseResult {
@@ -308,7 +334,7 @@ fn enrich_prefix<'tmp, 'arena>(
     let ((), bp_r) = prefix_binding_power(input.get(lhs.consumed)?)?;
     lhs.consumed += 1;
     let rhs: EnrichParseResult<'arena> =
-        enrich_formula(arena, &input[lhs.consumed..], bp_r, unclosed);
+        enrich_formula(arena, &input[lhs.consumed..], bp_r, depth + 1, unclosed);
     if let Some(rhs_replaced_with) = rhs.replaced_with {
         // lhs.replaced_with is definitely None
         lhs.replaced_with = Some(
@@ -326,6 +352,7 @@ fn enrich_prefix<'tmp, 'arena>(
 fn enrich_pseudo_operator<'tmp, 'arena>(
     arena: &'arena Arena,
     input: &'tmp [&'arena Node<'arena>],
+    depth: u32,
     unclosed: &mut Unclosed,
 ) -> Option<EnrichParseResult<'arena>> {
     if let (
@@ -344,12 +371,20 @@ fn enrich_pseudo_operator<'tmp, 'arena>(
             consumed: 1,
             replaced_with: None,
         };
-        let rhs: EnrichParseResult<'arena> = enrich_formula(
-            arena,
-            &input[lhs.consumed..],
-            PREFIX_BINDING_POWER_PSEUDO_OPERATOR.1,
-            unclosed,
-        );
+        let rhs: EnrichParseResult<'arena> = if depth < MAX_DEPTH {
+            enrich_formula(
+                arena,
+                &input[lhs.consumed..],
+                PREFIX_BINDING_POWER_PSEUDO_OPERATOR.1,
+                depth + FUNCTION_DEPTH,
+                unclosed,
+            )
+        } else {
+            EnrichParseResult {
+                consumed: 0,
+                replaced_with: None,
+            }
+        };
         let nodes = match rhs.replaced_with {
             Some(nodes) => nodes,
             None => input[lhs.consumed..][..rhs.consumed].to_vec(),

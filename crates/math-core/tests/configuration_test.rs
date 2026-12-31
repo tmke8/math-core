@@ -276,3 +276,44 @@ fn test_max_depth_does_not_hide_other_errors() {
     assert!(convert(r"\sqrt x").contains("Nesting depth limit exceeded (2)"));
     assert!(convert(r"\sqrt\asdf").contains(r"Unknown command"));
 }
+
+#[test]
+fn test_long_flat_input_does_not_overflow_the_stack() {
+    // None of this is nested for the parser, so `max_depth` doesn't apply.
+    let converter = LatexToMathML::new(MathCoreConfig::default(), vec![]).unwrap();
+    let n = 2_000;
+    let cases = [
+        r"\nabla ".repeat(n),
+        r"\sin ".repeat(n),
+        r"\lim_x ".repeat(n),
+        "(".repeat(n),
+        "a+b(".repeat(n),
+        r"a+b\nabla\sin(".repeat(n),
+        format!("{}x{}", "(".repeat(n), ")".repeat(n)),
+        format!("{}x{}", r"\sin(".repeat(n), ")".repeat(n)),
+        format!(r"{}\sin x", r"\nabla ".repeat(n)),
+    ];
+    for latex in cases {
+        let result = converter.convert_with_local_state(&latex, MathDisplay::Block);
+        assert!(result.is_ok(), "unexpected error for `{}…`", &latex[..20]);
+    }
+}
+
+#[test]
+fn test_deeply_nested_functions() {
+    let converter = LatexToMathML::new(MathCoreConfig::default(), vec![]).unwrap();
+    let count = |n: usize| {
+        let mathml = converter
+            .convert_with_local_state(&format!("{}x", r"\sin ".repeat(n)), MathDisplay::Inline)
+            .unwrap()
+            .mathml;
+        // All the names are there, but only some of them are applied to what follows.
+        assert_eq!(mathml.matches("<mi>sin</mi>").count(), n);
+        assert!(mathml.contains("<mi>x</mi>"));
+        mathml.matches("&ApplyFunction;").count()
+    };
+    assert_eq!(count(1), 1);
+    assert_eq!(count(8), 8);
+    // The ninth one has no argument, and the `x` comes after the whole row.
+    assert_eq!(count(9), 8);
+}

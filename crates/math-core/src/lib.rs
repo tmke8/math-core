@@ -175,6 +175,9 @@ impl Default for MaxExpansions {
 /// The default is 64, which keeps recursive parsing safely within Rust's default 2 MiB test-thread
 /// stack even in unoptimized debug builds (where `parse_one_token` frames are large). If you raise
 /// the limit, make sure that the stack is large enough; overflowing it aborts the process.
+/// Rendering needs stack space as well: function names like `\sin` can add several more levels of
+/// nesting to the output at every level of nesting in the input, so raising the limit also raises
+/// the stack space needed for rendering.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(transparent))]
 pub struct MaxDepth(pub u32);
